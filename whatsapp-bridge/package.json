@@ -1,0 +1,16 @@
+{
+  "name": "almohandis-phone-whatsapp-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Windows bridge for forwarding SMS notifications to a linked WhatsApp Web session.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "whatsapp-web.js": "^1.26.0"
+  }
+}
