@@ -88,7 +88,7 @@ class MainActivity : Activity() {
         val badge = text("FREE", 11, orange, true).apply {
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(7), dp(12), dp(7))
-            bgColor = shape(Color.rgb(54, 35, 18), 30)
+            background = shape(Color.rgb(54, 35, 18), 30)
         }
         row.addView(badge)
         return row
@@ -98,14 +98,14 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(18))
-            bgColor = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.rgb(53, 34, 19), Color.rgb(28, 29, 37))).apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), Color.rgb(104, 65, 29)) }
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         top.addView(text(tr("حالة النظام", "SYSTEM STATUS"), 12, muted, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         statusText = text("", 12, orange, true).apply {
             setPadding(dp(10), dp(6), dp(10), dp(6))
-            bgColor = shape(Color.rgb(63, 43, 23), 24)
+            background = shape(Color.rgb(63, 43, 23), 24)
         }
         top.addView(statusText)
         box.addView(top)
@@ -161,7 +161,7 @@ class MainActivity : Activity() {
         card.addView(text(tr("أضف سطراً لكل مستلم بالصيغة التالية:", "Add one line per destination using this format:"), 13, muted, false), margins(bottom = 8))
         card.addView(text("BOT_TOKEN | CHAT_ID", 12, orange, true).apply {
             setPadding(dp(10), dp(9), dp(10), dp(9))
-            bgColor = shape(Color.rgb(38, 31, 25), 10)
+            background = shape(Color.rgb(38, 31, 25), 10)
             gravity = Gravity.CENTER
         }, margins(bottom = 8))
         accountsInput = editField("123456:ABC...|123456789\n987654:XYZ...|987654321", true).apply {
@@ -194,7 +194,7 @@ class MainActivity : Activity() {
         textSize = 16f
         setTextColor(Color.BLACK)
         isAllCaps = false
-        bgColor = shape(orange, 14)
+        background = shape(orange, 14)
         setPadding(dp(12), dp(8), dp(12), dp(8))
         setOnClickListener {
             val accounts = accountsInput.text.toString().trim()
@@ -226,7 +226,7 @@ class MainActivity : Activity() {
     private fun panelCard(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(16), dp(16), dp(16))
-        bgColor = shape(panel, 18).apply { setStroke(dp(1), Color.rgb(45, 49, 60)) }
+        background = shape(panel, 18).apply { setStroke(dp(1), Color.rgb(45, 49, 60)) }
     }
 
     private fun sectionTitle(title: String, subtitle: String) = LinearLayout(this).apply {
@@ -250,7 +250,7 @@ class MainActivity : Activity() {
         setTextColor(white)
         textSize = 14f
         setPadding(dp(12), dp(10), dp(12), dp(10))
-        bgColor = shape(Color.rgb(15, 18, 24), 12).apply { setStroke(dp(1), Color.rgb(55, 60, 73)) }
+        background = shape(Color.rgb(15, 18, 24), 12).apply { setStroke(dp(1), Color.rgb(55, 60, 73)) }
         inputType = if (multi) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                     else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         if (!multi) setSingleLine(true)
