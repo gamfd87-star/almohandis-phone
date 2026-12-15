@@ -15,130 +15,255 @@ import android.view.ViewGroup
 import android.widget.*
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("forwarder", Context.MODE_PRIVATE) }
-    private lateinit var statusText: TextView
-    private lateinit var toggle: Switch
-    private lateinit var simSpinner: Spinner
-    private lateinit var accountsInput: EditText
-    private lateinit var sendersInput: EditText
-    private lateinit var keywordsInput: EditText
-
-    private val orange = Color.rgb(255, 128, 0)
-    private val bgColor = Color.rgb(12, 14, 19)
-    private val panel = Color.rgb(25, 28, 36)
-    private val muted = Color.rgb(164, 171, 184)
+    private val orange = Color.rgb(245, 126, 32)
+    private val bg = Color.rgb(12, 16, 24)
+    private val panel = Color.rgb(23, 29, 40)
+    private val panel2 = Color.rgb(31, 39, 52)
     private val white = Color.WHITE
-    private val arabic get() = Locale.getDefault().language == "ar"
-    private fun tr(ar: String, en: String) = if (arabic) ar else en
+    private val muted = Color.rgb(160, 171, 188)
+    private var page = 0
+    private lateinit var content: LinearLayout
+    private lateinit var pageTitle: TextView
+    private lateinit var language: String
+    private lateinit var status: TextView
+    private lateinit var masterSwitch: Switch
+    private lateinit var tokenInput: EditText
+    private lateinit var senderInput: EditText
+    private lateinit var keywordInput: EditText
+    private lateinit var simSpinner: Spinner
+
+    private val ar get() = language == "ar"
+    private fun tr(a: String, e: String) = if (ar) a else e
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = bgColor
-        window.navigationBarColor = bgColor
-        window.decorView.systemUiVisibility = 0
+        language = prefs.getString("language", Locale.getDefault().language)?.takeIf { it == "ar" || it == "en" }
+            ?: "ar"
+        buildShell()
+        showPage(0)
+        requestPermissionsIfNeeded()
+    }
 
+    private fun buildShell() {
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bgColor)
-            layoutDirection = if (arabic) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            setBackgroundColor(bg)
+            layoutDirection = if (ar) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(20), dp(14), dp(20), dp(12))
+        }
+        val mark = TextView(this).apply {
+            text = "م"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(orange, Color.rgb(190, 76, 12))).apply {
+                cornerRadius = dp(16).toFloat()
+            }
+        }
+        header.addView(mark, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(11), 0, dp(8), 0) }
+        brand.addView(label("المهندس فون", 18, white, true))
+        brand.addView(label(tr("حلول اتصالات بذكاء", "SMART TELECOM SOLUTIONS"), 10, muted, true))
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        val languageButton = TextView(this).apply {
+            text = if (ar) "EN" else "ع"
+            gravity = Gravity.CENTER
+            textSize = 13f
+            setTextColor(orange)
+            setPadding(dp(13), dp(8), dp(13), dp(8))
+            background = rounded(panel2, 30)
+            setOnClickListener {
+                language = if (ar) "en" else "ar"
+                prefs.edit().putString("language", language).apply()
+                buildShell()
+                showPage(page)
+            }
+        }
+        header.addView(languageButton)
+        root.addView(header)
+
+        val titleWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(4), dp(20), dp(12))
+        }
+        pageTitle = label("", 23, white, true)
+        titleWrap.addView(pageTitle)
+        titleWrap.addView(label(tr("إدارة تحويل الرسائل النصية", "SMS forwarding management"), 12, muted, false), lp(top = 3))
+        root.addView(titleWrap)
+
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            setPadding(dp(18), dp(14), dp(18), dp(28))
-            addView(root)
+            setPadding(dp(16), 0, dp(16), dp(16))
         }
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        root.addView(header())
-        root.addView(heroCard(), margins(bottom = 18))
-        root.addView(sectionTitle(tr("إعدادات التحويل", "Forwarding setup"), tr("تحكم في استقبال الرسائل ووجهاتها", "Manage incoming SMS and destinations")), margins(bottom = 10))
-        root.addView(simCard(), margins(bottom = 12))
-        root.addView(telegramCard(), margins(bottom = 12))
-        root.addView(filterCard(), margins(bottom = 12))
-        root.addView(saveButton(), margins(top = 4, bottom = 14))
-        root.addView(privacyNote())
-        setContentView(scroll)
-
-        requestNeededPermissions()
-        refreshStatus()
-    }
-
-    private fun header(): View {
-        val row = LinearLayout(this).apply {
+        val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(18))
-        }
-        val logo = ImageView(this).apply {
-            setImageResource(R.drawable.ic_brand)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-        }
-        row.addView(logo, LinearLayout.LayoutParams(dp(58), dp(58)))
-        val names = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, dp(8), 0)
-        }
-        names.addView(text("المهندس فون", 20, white, true))
-        names.addView(text(tr("تحويل الرسائل", "SMS Forwarder"), 12, muted, false))
-        row.addView(names, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val badge = text("FREE", 11, orange, true).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(7), dp(12), dp(7))
-            background = shape(Color.rgb(54, 35, 18), 30)
+            setPadding(dp(5), dp(8), dp(5), dp(10))
+            background = roundedTop(panel, 20)
         }
-        row.addView(badge)
-        return row
+        val navs = listOf(
+            Pair("⌂", tr("الرئيسية", "Home")),
+            Pair("◎", tr("الوجهات", "Destinations")),
+            Pair("▣", tr("الشرائح", "SIMs")),
+            Pair("≡", tr("السجل", "Activity")),
+            Pair("⚙", tr("المزيد", "More"))
+        )
+        navs.forEachIndexed { index, item ->
+            val tab = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(2), dp(3), dp(2), dp(2))
+                setOnClickListener { showPage(index) }
+            }
+            val selected = index == page
+            tab.addView(label(item.first, 21, if (selected) orange else muted, true).apply { gravity = Gravity.CENTER })
+            tab.addView(label(item.second, 10, if (selected) orange else muted, selected).apply { gravity = Gravity.CENTER }, lp(top = 2))
+            nav.addView(tab, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        root.addView(nav)
+        setContentView(root)
     }
 
-    private fun heroCard(): View {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(53, 34, 19), Color.rgb(28, 29, 37))).apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), Color.rgb(104, 65, 29)) }
+    private fun showPage(index: Int) {
+        page = index
+        pageTitle.text = when (index) {
+            0 -> tr("لوحة التحكم", "Dashboard")
+            1 -> tr("وجهات التحويل", "Destinations")
+            2 -> tr("إدارة الشرائح", "SIM management")
+            3 -> tr("سجل النشاط", "Activity log")
+            else -> tr("مركز المهندس فون", "Almohands Center")
         }
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(text(tr("حالة النظام", "SYSTEM STATUS"), 12, muted, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        statusText = text("", 12, orange, true).apply {
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = shape(Color.rgb(63, 43, 23), 24)
+        content.removeAllViews()
+        when (index) {
+            0 -> homePage()
+            1 -> destinationsPage()
+            2 -> simsPage()
+            3 -> activityPage()
+            else -> morePage()
         }
-        top.addView(statusText)
-        box.addView(top)
-        box.addView(text(tr("رسائلك، إلى Telegram مباشرة", "Your SMS, delivered to Telegram"), 21, white, true), margins(top = 17, bottom = 5))
-        box.addView(text(tr("يتم التحويل من هاتفك مباشرة دون خادم وسيط.", "Forward directly from this phone — no relay server."), 13, muted, false), margins(bottom = 16))
-        val divider = View(this).apply { setBackgroundColor(Color.rgb(75, 60, 46)) }
-        box.addView(divider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
-        toggle = Switch(this).apply {
-            text = tr("تشغيل التحويل التلقائي", "Enable automatic forwarding")
+        buildShellNavOnly()
+    }
+
+    private fun buildShellNavOnly() {
+        // Rebuild navigation selection without recreating page content.
+        val root = (content.parent as? ScrollView)?.parent as? LinearLayout ?: return
+        val nav = root.getChildAt(root.childCount - 1) as? LinearLayout ?: return
+        nav.removeAllViews()
+        val items = listOf(tr("الرئيسية", "Home"), tr("الوجهات", "Destinations"), tr("الشرائح", "SIMs"), tr("السجل", "Activity"), tr("المزيد", "More"))
+        val glyphs = listOf("⌂", "◎", "▣", "≡", "⚙")
+        items.forEachIndexed { i, item ->
+            val selected = i == page
+            val tab = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(2), dp(3), dp(2), dp(2))
+                setOnClickListener { showPage(i) }
+            }
+            tab.addView(label(glyphs[i], 21, if (selected) orange else muted, true).apply { gravity = Gravity.CENTER })
+            tab.addView(label(item, 10, if (selected) orange else muted, selected).apply { gravity = Gravity.CENTER }, lp(top = 2))
+            nav.addView(tab, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+    }
+
+    private fun homePage() {
+        val active = prefs.getBoolean("enabled", false)
+        val hero = card(true)
+        hero.addView(rowOf(
+            label(tr("حالة الخدمة", "SERVICE STATUS"), 11, muted, true),
+            label(if (active) tr("● نشط", "● ACTIVE") else tr("● متوقف", "● PAUSED"), 12,
+                if (active) Color.rgb(92, 214, 145) else orange, true)
+        ))
+        hero.addView(label(tr("مرحباً بك في", "WELCOME TO"), 11, muted, true), lp(top = 18))
+        hero.addView(label(tr("المهندس فون", "ALMOHANDS PHONE"), 25, white, true), lp(top = 2))
+        hero.addView(label(tr("منصة ذكية لإدارة وتحويل رسائلك النصية إلى Telegram بأمان ومن هاتفك مباشرة.", "A smart platform to manage and forward SMS messages to Telegram directly from your phone."), 13, muted, false), lp(top = 7, bottom = 14))
+        masterSwitch = Switch(this).apply {
+            text = tr("تفعيل التحويل التلقائي", "Enable automatic forwarding")
+            textSize = 14f
             setTextColor(white)
-            textSize = 15f
-            isChecked = prefs.getBoolean("enabled", false)
+            isChecked = active
             thumbTintList = android.content.res.ColorStateList.valueOf(white)
             trackTintList = android.content.res.ColorStateList.valueOf(orange)
             setOnCheckedChangeListener { _, checked ->
-                val hasDestination = prefs.getString("telegram_accounts", "").orEmpty().lineSequence().any { it.contains("|") }
-                if (checked && !hasDestination) {
+                val has = prefs.getString("telegram_accounts", "").orEmpty().lineSequence().any { it.contains("|") }
+                if (checked && !has) {
                     isChecked = false
-                    Toast.makeText(this@MainActivity, tr("أضف وجهة Telegram أولاً ثم احفظ الإعدادات", "Add and save a Telegram destination first"), Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, tr("أضف وجهة Telegram أولاً", "Add a Telegram destination first"), Toast.LENGTH_LONG).show()
                 } else {
                     prefs.edit().putBoolean("enabled", checked).apply()
-                    refreshStatus()
+                    showPage(0)
                 }
             }
         }
-        box.addView(toggle, margins(top = 10))
-        return box
+        hero.addView(masterSwitch)
+        content.addView(hero, lp(bottom = 14))
+
+        content.addView(sectionHeader(tr("نظرة عامة", "OVERVIEW"), tr("كل أدواتك في مكان واحد", "Your tools at a glance")), lp(bottom = 9))
+        val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        metrics.addView(metricCard("01", tr("الشريحة", "SIM cards"), tr("إعداد المصدر", "Source setup")), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+        metrics.addView(metricCard("02", tr("Telegram", "Telegram"), tr(destinationCount().toString() + " وجهة محفوظة", destinationCount().toString() + " saved")), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
+        content.addView(metrics, lp(bottom = 14))
+
+        content.addView(sectionHeader(tr("الوصول السريع", "QUICK ACCESS"), tr("إدارة مكونات الخدمة", "Manage service components")), lp(bottom = 9))
+        content.addView(actionRow("◎", tr("إدارة وجهات Telegram", "Manage Telegram destinations"), tr("إضافة البوتات ومعرّفات المحادثة", "Add bots and chat IDs")) { showPage(1) }, lp(bottom = 8))
+        content.addView(actionRow("▣", tr("إعدادات الشرائح", "SIM settings"), tr("اختيار SIM 1 أو SIM 2 أو كلتيهما", "Choose SIM 1, SIM 2 or both")) { showPage(2) }, lp(bottom = 8))
+        content.addView(actionRow("≡", tr("سجل النشاط", "Activity history"), tr("عرض حالة عمليات التحويل", "Review forwarding activity")) { showPage(3) }, lp(bottom = 8))
+        content.addView(brandFooter(), lp(top = 8, bottom = 12))
     }
 
-    private fun simCard(): View {
-        val card = panelCard()
-        card.addView(text(tr("الشريحة المستقبلة", "SOURCE SIM"), 12, orange, true))
-        card.addView(text(tr("اختر الشريحة التي تريد تحويل رسائلها", "Choose which SIM should forward messages"), 13, muted, false), margins(top = 4, bottom = 10))
+    private fun destinationsPage() {
+        content.addView(sectionHeader(tr("إعدادات Telegram", "TELEGRAM CONFIGURATION"), tr("أرسل الرسائل إلى أكثر من وجهة", "Forward messages to multiple destinations")), lp(bottom = 10))
+        val info = card()
+        info.addView(label("TELEGRAM BOT API", 11, orange, true))
+        info.addView(label(tr("اتصال مباشر وآمن", "DIRECT CONNECTION"), 19, white, true), lp(top = 5))
+        info.addView(label(tr("يتم إرسال الرسائل من هاتفك إلى Telegram مباشرة. لا نستخدم خادماً وسيطاً ولا نخزن محتوى رسائلك على خوادمنا.", "Messages are sent directly from your phone to Telegram. No relay server is used and we do not store your SMS content on our servers."), 12, muted, false), lp(top = 6))
+        content.addView(info, lp(bottom = 12))
+        val form = card()
+        form.addView(label(tr("قائمة المستلمين", "RECIPIENTS"), 11, orange, true))
+        form.addView(label(tr("أضف كل وجهة في سطر مستقل", "Add each destination on a separate line"), 18, white, true), lp(top = 5, bottom = 5))
+        form.addView(label(tr("صيغة السطر:", "Line format:"), 12, muted, false), lp(bottom = 5))
+        form.addView(label("BOT_TOKEN | CHAT_ID", 13, orange, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = rounded(Color.rgb(42, 34, 27), 10)
+        }, lp(bottom = 10))
+        tokenInput = edit(tr("ضع BOT_TOKEN|CHAT_ID لكل مستلم في سطر", "Enter BOT_TOKEN|CHAT_ID for each recipient"), true).apply {
+            minLines = 4
+            maxLines = 8
+            setText(prefs.getString("telegram_accounts", ""))
+        }
+        form.addView(tokenInput, LinearLayout.LayoutParams(-1, dp(132)))
+        form.addView(label(tr("ملاحظة: ابدأ محادثة مع البوت وأرسل /start. لا تشارك رمز البوت مع أي شخص.", "Note: Start a chat with the bot and send /start. Never share your bot token."), 11, muted, false), lp(top = 8))
+        form.addView(primaryButton(tr("حفظ وجهات Telegram", "Save Telegram destinations")) { saveDestinations() }, lp(top = 14))
+        content.addView(form, lp(bottom = 12))
+        content.addView(actionRow("ⓘ", tr("كيف أحصل على BOT TOKEN و CHAT ID؟", "How do I get a BOT TOKEN and CHAT ID?"), tr("أنشئ بوتاً عبر BotFather ثم استخرج Chat ID", "Create a bot with BotFather, then get the chat ID")) {
+            showHelp(tr("1. افتح Telegram وابحث عن @BotFather.\n2. أرسل /newbot واتبع التعليمات.\n3. احتفظ بالرمز السري BOT TOKEN.\n4. افتح البوت الجديد وأرسل /start.\n5. احصل على Chat ID باستخدام أداة موثوقة.", "1. Open Telegram and find @BotFather.\n2. Send /newbot and follow the steps.\n3. Keep the BOT TOKEN private.\n4. Open your bot and send /start.\n5. Obtain the Chat ID using a trusted method."))
+        })
+    }
+
+    private fun simsPage() {
+        content.addView(sectionHeader(tr("مصدر الرسائل", "SMS SOURCE"), tr("حدد الشرائح التي يسمح لها بالتحويل", "Choose which SIM cards can forward messages")), lp(bottom = 10))
+        val card = card()
+        card.addView(label(tr("اختيار الشريحة", "SIM SELECTION"), 11, orange, true))
+        card.addView(label(tr("استقبال الرسائل من", "RECEIVE SMS FROM"), 18, white, true), lp(top = 5))
         simSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf(tr("كلتا الشريحتين", "Both SIM cards"), "SIM 1", "SIM 2"))
@@ -150,132 +275,200 @@ class MainActivity : Activity() {
                 }
             }
         }
-        card.addView(simSpinner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)))
-        return card
+        card.addView(simSpinner, lp(top = 12))
+        content.addView(card, lp(bottom = 12))
+        content.addView(actionRow("SIM 1", tr("الشريحة الأولى", "SIM card 1"), tr("تحديد رسائل الشريحة الأولى", "Forward messages from the first SIM"), null), lp(bottom = 8))
+        content.addView(actionRow("SIM 2", tr("الشريحة الثانية", "SIM card 2"), tr("تحديد رسائل الشريحة الثانية", "Forward messages from the second SIM"), null), lp(bottom = 8))
+        val note = card()
+        note.addView(label(tr("معلومة مهمة", "IMPORTANT"), 11, orange, true))
+        note.addView(label(tr("يعتمد تمييز الشريحة على معلومات شركة الاتصالات وإصدار Android والجهاز. قد لا يستطيع بعض الهواتف تحديد الشريحة بدقة.", "SIM identification depends on carrier information, Android version and device. Some phones may not expose the SIM slot reliably."), 12, muted, false), lp(top = 6))
+        content.addView(note, lp(top = 4, bottom = 12))
     }
 
-    private fun telegramCard(): View {
-        val card = panelCard()
-        card.addView(text("TELEGRAM", 12, orange, true))
-        card.addView(text(tr("وجهات الاستقبال", "Receiving destinations"), 19, white, true), margins(top = 4, bottom = 4))
-        card.addView(text(tr("أضف سطراً لكل مستلم بالصيغة التالية:", "Add one line per destination using this format:"), 13, muted, false), margins(bottom = 8))
-        card.addView(text("BOT_TOKEN | CHAT_ID", 12, orange, true).apply {
-            setPadding(dp(10), dp(9), dp(10), dp(9))
-            background = shape(Color.rgb(38, 31, 25), 10)
+    private fun activityPage() {
+        content.addView(sectionHeader(tr("مراقبة الخدمة", "SERVICE MONITORING"), tr("مركز متابعة الرسائل والتحويلات", "Monitor messages and forwarding")), lp(bottom = 10))
+        val card = card()
+        card.addView(label(tr("سجل الرسائل", "MESSAGE ACTIVITY"), 11, orange, true))
+        card.addView(label(tr("لا توجد سجلات معروضة حالياً", "No activity records yet"), 19, white, true), lp(top = 9))
+        card.addView(label(tr("سيظهر سجل العمليات هنا عند إضافة تسجيل تفصيلي لنتائج التحويل. هذه النسخة لا تعرض بعد سجلاً موثوقاً للرسائل الناجحة والفاشلة.", "Activity entries will appear here once detailed delivery logging is implemented. This build does not yet provide a verified success/failure message log."), 12, muted, false), lp(top = 6))
+        content.addView(card, lp(bottom = 12))
+        content.addView(actionRow("↻", tr("تحديث العرض", "Refresh view"), tr("إعادة تحميل حالة الإعدادات", "Reload current settings")) { showPage(3) })
+    }
+
+    private fun morePage() {
+        content.addView(sectionHeader(tr("الإعدادات العامة", "GENERAL SETTINGS"), tr("تخصيص تجربة التطبيق", "Customize your app experience")), lp(bottom = 10))
+        val lang = card()
+        lang.addView(label(tr("لغة التطبيق", "APP LANGUAGE"), 11, orange, true))
+        lang.addView(label(tr("اختر لغة الواجهة", "Choose interface language"), 18, white, true), lp(top = 5))
+        val langRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        langRow.addView(primaryButton("العربية") { setLanguage("ar") }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(5) })
+        langRow.addView(secondaryButton("English") { setLanguage("en") }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(5) })
+        lang.addView(langRow, lp(top = 10))
+        content.addView(lang, lp(bottom = 12))
+        content.addView(actionRow("ⓘ", tr("عن المهندس فون", "About Almohands Phone"), tr("هوية الشركة ومعلومات التطبيق", "Company identity and app information")) { showAbout() }, lp(bottom = 8))
+        content.addView(actionRow("♧", tr("الخصوصية والأمان", "Privacy and security"), tr("تعرف على طريقة معالجة الرسائل", "Learn how messages are handled")) { showHelp(tr("تتم معالجة الرسائل على هاتفك ثم إرسالها إلى وجهات Telegram التي تضيفها. قد تتضمن الرسائل بيانات حساسة؛ أضف وجهات تثق بها فقط. لا تشارك BOT TOKEN مع أحد.", "Messages are processed on your phone and sent to the Telegram destinations you configure. SMS may contain sensitive data; only add trusted destinations. Never share your BOT TOKEN.")) }, lp(bottom = 8))
+        content.addView(actionRow("★", tr("مجاني بالكامل", "Completely free"), tr("دون اشتراكات أو إعلانات داخل التطبيق", "No in-app subscriptions or ads"), null), lp(bottom = 8))
+        content.addView(brandFooter(), lp(top = 12))
+    }
+
+    private fun saveDestinations() {
+        val raw = tokenInput.text.toString().trim()
+        val invalid = raw.lineSequence().filter { it.isNotBlank() }.any {
+            val parts = it.split("|", limit = 2)
+            parts.size != 2 || parts.any { p -> p.isBlank() }
+        }
+        if (invalid) {
+            Toast.makeText(this, tr("تحقق من الصيغة: BOT_TOKEN|CHAT_ID", "Check format: BOT_TOKEN|CHAT_ID"), Toast.LENGTH_LONG).show()
+            return
+        }
+        prefs.edit().putString("telegram_accounts", raw).apply()
+        Toast.makeText(this, tr("تم حفظ الوجهات", "Destinations saved"), Toast.LENGTH_SHORT).show()
+        showPage(1)
+    }
+
+    private fun setLanguage(value: String) {
+        language = value
+        prefs.edit().putString("language", value).apply()
+        buildShell()
+        showPage(4)
+    }
+
+    private fun destinationCount() = prefs.getString("telegram_accounts", "").orEmpty().lineSequence().count { it.contains("|") && it.isNotBlank() }
+
+    private fun showHelp(message: String) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle(tr("مساعدة المهندس فون", "Almohands Help"))
+            .setMessage(message)
+            .setPositiveButton(tr("حسناً", "OK"), null)
+            .show()
+    }
+
+    private fun showAbout() {
+        val message = tr("المهندس فون – تحويل الرسائل\nإصدار تجريبي\n\nتطبيق مستقل لتحويل رسائل SMS إلى Telegram مباشرة من هاتفك.\n\nمجاني دون إعلانات أو اشتراكات.\n\nالموقع: almohandsphone", "Almohands Phone – SMS Forwarder\nPreview build\n\nAn independent app that forwards SMS to Telegram directly from your phone.\n\nFree, with no ads or subscriptions.")
+        showHelp(message)
+    }
+
+    private fun metricCard(number: String, title: String, subtitle: String): View {
+        val c = card()
+        c.addView(label(number, 12, orange, true))
+        c.addView(label(title, 16, white, true), lp(top = 7))
+        c.addView(label(subtitle, 10, muted, false), lp(top = 4))
+        return c
+    }
+
+    private fun actionRow(icon: String, title: String, subtitle: String, action: (() -> Unit)?): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = rounded(panel, 16)
+            if (action != null) setOnClickListener { action() }
+        }
+        val badge = TextView(this).apply {
+            text = icon
             gravity = Gravity.CENTER
-        }, margins(bottom = 8))
-        accountsInput = editField("123456:ABC...|123456789\n987654:XYZ...|987654321", true).apply {
-            minLines = 3
-            maxLines = 6
-            setText(prefs.getString("telegram_accounts", ""))
+            textSize = 18f
+            setTextColor(orange)
+            background = rounded(Color.rgb(52, 39, 27), 12)
         }
-        card.addView(accountsInput, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(112)))
-        card.addView(text(tr("يمكن استخدام بوت واحد لعدة محادثات أو بوتات مختلفة. ابدأ المحادثة مع البوت وأرسل /start لكل مستلم.", "Use one bot for multiple chats or different bots. Each recipient must open the bot and send /start."), 12, muted, false), margins(top = 8))
-        return card
+        row.addView(badge, LinearLayout.LayoutParams(dp(43), dp(43)))
+        val textCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(8), 0) }
+        textCol.addView(label(title, 14, white, true))
+        textCol.addView(label(subtitle, 11, muted, false), lp(top = 3))
+        row.addView(textCol, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(label(if (ar) "‹" else "›", 22, muted, true))
+        return row
     }
 
-    private fun filterCard(): View {
-        val card = panelCard()
-        card.addView(text(tr("تصفية الرسائل", "MESSAGE FILTERS"), 12, orange, true))
-        card.addView(text(tr("اختياري — اترك الحقول فارغة لتحويل جميع الرسائل", "Optional — leave empty to forward all messages"), 13, muted, false), margins(top = 4, bottom = 8))
-        sendersInput = editField(tr("أرقام المرسلين، مفصولة بفواصل", "Allowed sender numbers, comma separated"), false).apply {
-            setText(prefs.getString("allowed_senders", ""))
-        }
-        card.addView(sendersInput)
-        keywordsInput = editField(tr("كلمات مطلوبة، مفصولة بفواصل", "Required keywords, comma separated"), false).apply {
-            setText(prefs.getString("keywords", ""))
-        }
-        card.addView(keywordsInput, margins(top = 8))
-        return card
+    private fun brandFooter(): View {
+        val c = card()
+        c.gravity = Gravity.CENTER
+        c.addView(label("ALMOHANDS PHONE", 12, orange, true).apply { gravity = Gravity.CENTER })
+        c.addView(label(tr("تقنية أقرب إليك • صنع لخدمتك", "Technology closer to you • Made to serve"), 11, muted, false).apply { gravity = Gravity.CENTER }, lp(top = 5))
+        c.addView(label(tr("هذا التطبيق مجاني ولا يحتوي على إعلانات.", "This app is free and contains no ads."), 10, muted, false).apply { gravity = Gravity.CENTER }, lp(top = 5))
+        return c
     }
 
-    private fun saveButton(): View = Button(this).apply {
-        text = tr("حفظ الإعدادات", "Save settings")
-        textSize = 16f
-        setTextColor(Color.BLACK)
-        isAllCaps = false
-        background = shape(orange, 14)
-        setPadding(dp(12), dp(8), dp(12), dp(8))
-        setOnClickListener {
-            val accounts = accountsInput.text.toString().trim()
-            if (accounts.isNotEmpty() && accounts.lineSequence().any { line ->
-                    val parts = line.split("|", limit = 2)
-                    parts.size != 2 || parts.any { it.isBlank() }
-                }) {
-                Toast.makeText(this@MainActivity, tr("تحقق من صيغة كل سطر: BOT_TOKEN|CHAT_ID", "Check each line format: BOT_TOKEN|CHAT_ID"), Toast.LENGTH_LONG).show()
-                return@setOnClickListener
-            }
-            prefs.edit()
-                .putString("telegram_accounts", accounts)
-                .putString("allowed_senders", sendersInput.text.toString().trim())
-                .putString("keywords", keywordsInput.text.toString().trim())
-                .putInt("sim_filter", simSpinner.selectedItemPosition)
-                .putBoolean("enabled", toggle.isChecked && accounts.isNotBlank())
-                .apply()
-            if (accounts.isBlank()) toggle.isChecked = false
-            refreshStatus()
-            Toast.makeText(this@MainActivity, tr("تم حفظ الإعدادات على هذا الهاتف", "Settings saved on this phone"), Toast.LENGTH_SHORT).show()
-        }
+    private fun sectionHeader(title: String, subtitle: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(label(title, 11, orange, true))
+        addView(label(subtitle, 18, white, true), lp(top = 5))
     }
 
-    private fun privacyNote(): View = text(
-        tr("تنبيه الخصوصية: رسائلك قد تحتوي على رموز تحقق ومعلومات شخصية. لا تضف إلا حسابات Telegram التي تملكها أو تثق بها. يلزم اتصال إنترنت.", "Privacy: SMS may contain verification codes and personal information. Only add Telegram destinations you own or trust. Internet access is required."),
-        12, muted, false
-    ).apply { setPadding(dp(4), dp(4), dp(4), dp(8)) }
-
-    private fun panelCard(): LinearLayout = LinearLayout(this).apply {
+    private fun card(highlight: Boolean = false) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(16), dp(16), dp(16))
-        background = shape(panel, 18).apply { setStroke(dp(1), Color.rgb(45, 49, 60)) }
+        background = if (highlight) GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.rgb(56, 39, 27), Color.rgb(25, 31, 43))).apply {
+                cornerRadius = dp(21).toFloat()
+                setStroke(dp(1), Color.rgb(111, 70, 37))
+            } else rounded(panel, 18).apply { setStroke(dp(1), Color.rgb(42, 51, 66)) }
     }
 
-    private fun sectionTitle(title: String, subtitle: String) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(text(title, 19, white, true))
-        addView(text(subtitle, 12, muted, false), margins(top = 3))
+    private fun edit(hintText: String, multi: Boolean) = EditText(this).apply {
+        hint = hintText
+        setHintTextColor(Color.rgb(120, 132, 150))
+        setTextColor(white)
+        textSize = 13f
+        setPadding(dp(13), dp(12), dp(13), dp(12))
+        background = rounded(Color.rgb(13, 18, 27), 12).apply { setStroke(dp(1), Color.rgb(55, 65, 82)) }
+        inputType = if (multi) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS else InputType.TYPE_CLASS_TEXT
+        if (!multi) setSingleLine(true)
+        gravity = if (multi) Gravity.TOP or (if (ar) Gravity.RIGHT else Gravity.LEFT) else Gravity.CENTER_VERTICAL or (if (ar) Gravity.RIGHT else Gravity.LEFT)
     }
 
-    private fun text(value: String, size: Int, color: Int, bold: Boolean) = TextView(this).apply {
+    private fun primaryButton(title: String, action: () -> Unit) = Button(this).apply {
+        text = title
+        textSize = 14f
+        isAllCaps = false
+        setTextColor(Color.BLACK)
+        background = rounded(orange, 13)
+        setOnClickListener { action() }
+    }
+
+    private fun secondaryButton(title: String, action: () -> Unit) = Button(this).apply {
+        text = title
+        textSize = 14f
+        isAllCaps = false
+        setTextColor(white)
+        background = rounded(panel2, 13)
+        setOnClickListener { action() }
+    }
+
+    private fun label(value: String, size: Int, color: Int, bold: Boolean) = TextView(this).apply {
         text = value
         textSize = size.toFloat()
         setTextColor(color)
         typeface = if (bold) Typeface.create("sans-serif", Typeface.BOLD) else Typeface.create("sans-serif", Typeface.NORMAL)
-        gravity = if (arabic) Gravity.RIGHT else Gravity.LEFT
-        textDirection = if (arabic) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+        gravity = if (ar) Gravity.RIGHT else Gravity.LEFT
+        textDirection = if (ar) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
     }
 
-    private fun editField(hintText: String, multi: Boolean) = EditText(this).apply {
-        hint = hintText
-        setHintTextColor(Color.rgb(125, 132, 146))
-        setTextColor(white)
-        textSize = 14f
-        setPadding(dp(12), dp(10), dp(12), dp(10))
-        background = shape(Color.rgb(15, 18, 24), 12).apply { setStroke(dp(1), Color.rgb(55, 60, 73)) }
-        inputType = if (multi) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-                    else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        if (!multi) setSingleLine(true)
-        gravity = if (multi) Gravity.TOP or (if (arabic) Gravity.RIGHT else Gravity.LEFT) else Gravity.CENTER_VERTICAL or (if (arabic) Gravity.RIGHT else Gravity.LEFT)
-        textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+    private fun rowOf(a: View, b: View) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(a, LinearLayout.LayoutParams(0, -2, 1f))
+        addView(b)
     }
 
-    private fun shape(color: Int, radius: Int) = GradientDrawable().apply {
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radius).toFloat()
     }
 
-    private fun margins(top: Int = 0, bottom: Int = 0) = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-    ).apply { topMargin = dp(top); bottomMargin = dp(bottom) }
-
-    private fun refreshStatus() {
-        val active = prefs.getBoolean("enabled", false)
-        statusText.text = if (active) tr("● يعمل", "● ACTIVE") else tr("● متوقف", "● PAUSED")
-        statusText.setTextColor(if (active) Color.rgb(104, 220, 145) else orange)
+    private fun roundedTop(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadii = floatArrayOf(dp(radius).toFloat(), dp(radius).toFloat(), dp(radius).toFloat(), dp(radius).toFloat(), 0f, 0f, 0f, 0f)
     }
 
-    private fun requestNeededPermissions() {
-        val needed = arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_PHONE_STATE)
+    private fun lp(top: Int = 0, bottom: Int = 0) = LinearLayout.LayoutParams(-1, -2).apply {
+        topMargin = dp(top)
+        bottomMargin = dp(bottom)
+    }
+
+    private fun requestPermissionsIfNeeded() {
+        val required = arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_PHONE_STATE)
             .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
-        if (needed.isNotEmpty()) ActivityCompat.requestPermissions(this, needed.toTypedArray(), 100)
+        if (required.isNotEmpty()) ActivityCompat.requestPermissions(this, required.toTypedArray(), 100)
     }
 }
