@@ -21,12 +21,13 @@ import java.util.Locale
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("forwarder", Context.MODE_PRIVATE) }
+    private var isDark = true
     private val orange = Color.rgb(245, 126, 32)
-    private val bg = Color.rgb(12, 16, 24)
-    private val panel = Color.rgb(23, 29, 40)
-    private val panel2 = Color.rgb(31, 39, 52)
-    private val white = Color.WHITE
-    private val muted = Color.rgb(160, 171, 188)
+    private val bg get() = if (isDark) Color.rgb(12, 16, 24) else Color.rgb(246, 247, 249)
+    private val panel get() = if (isDark) Color.rgb(23, 29, 40) else Color.WHITE
+    private val panel2 get() = if (isDark) Color.rgb(31, 39, 52) else Color.rgb(232, 236, 241)
+    private val white get() = if (isDark) Color.WHITE else Color.rgb(29, 36, 46)
+    private val muted get() = if (isDark) Color.rgb(160, 171, 188) else Color.rgb(100, 110, 124)
     private var page = 0
     private lateinit var content: LinearLayout
     private lateinit var pageTitle: TextView
@@ -46,6 +47,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         language = prefs.getString("language", Locale.getDefault().language)?.takeIf { it == "ar" || it == "en" }
             ?: "ar"
+        isDark = prefs.getBoolean("dark_mode", true)
         buildShell()
         showPage(0)
         requestPermissionsIfNeeded()
@@ -54,6 +56,11 @@ class MainActivity : Activity() {
     private fun buildShell() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (isDark) 0 else
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
@@ -94,6 +101,21 @@ class MainActivity : Activity() {
             }
         }
         header.addView(languageButton)
+        val themeButton = TextView(this).apply {
+            text = if (isDark) "☀" else "☾"
+            gravity = Gravity.CENTER
+            textSize = 19f
+            setTextColor(orange)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = rounded(panel2, 30)
+            setOnClickListener {
+                isDark = !isDark
+                prefs.edit().putBoolean("dark_mode", isDark).apply()
+                buildShell()
+                showPage(page)
+            }
+        }
+        header.addView(themeButton, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(8) })
         root.addView(header)
 
         val titleWrap = LinearLayout(this).apply {
@@ -305,6 +327,14 @@ class MainActivity : Activity() {
         langRow.addView(secondaryButton("English") { setLanguage("en") }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(5) })
         lang.addView(langRow, lp(top = 10))
         content.addView(lang, lp(bottom = 12))
+        val appearance = card()
+        appearance.addView(label(tr("المظهر", "APPEARANCE"), 11, orange, true))
+        appearance.addView(label(tr("اختر الوضع المناسب لك", "Choose your preferred appearance"), 18, white, true), lp(top = 5))
+        val themeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        themeRow.addView(primaryButton(tr("ليلي", "Dark")) { setThemeMode(true) }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(5) })
+        themeRow.addView(secondaryButton(tr("نهاري", "Light")) { setThemeMode(false) }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(5) })
+        appearance.addView(themeRow, lp(top = 10))
+        content.addView(appearance, lp(bottom = 12))
         content.addView(actionRow("ⓘ", tr("عن المهندس فون", "About Almohands Phone"), tr("هوية الشركة ومعلومات التطبيق", "Company identity and app information")) { showAbout() }, lp(bottom = 8))
         content.addView(actionRow("♧", tr("الخصوصية والأمان", "Privacy and security"), tr("تعرف على طريقة معالجة الرسائل", "Learn how messages are handled")) { showHelp(tr("تتم معالجة الرسائل على هاتفك ثم إرسالها إلى وجهات Telegram التي تضيفها. قد تتضمن الرسائل بيانات حساسة؛ أضف وجهات تثق بها فقط. لا تشارك BOT TOKEN مع أحد.", "Messages are processed on your phone and sent to the Telegram destinations you configure. SMS may contain sensitive data; only add trusted destinations. Never share your BOT TOKEN.")) }, lp(bottom = 8))
         content.addView(actionRow("★", tr("مجاني بالكامل", "Completely free"), tr("دون اشتراكات أو إعلانات داخل التطبيق", "No in-app subscriptions or ads"), null), lp(bottom = 8))
@@ -324,6 +354,13 @@ class MainActivity : Activity() {
         prefs.edit().putString("telegram_accounts", raw).apply()
         Toast.makeText(this, tr("تم حفظ الوجهات", "Destinations saved"), Toast.LENGTH_SHORT).show()
         showPage(1)
+    }
+
+    private fun setThemeMode(dark: Boolean) {
+        isDark = dark
+        prefs.edit().putBoolean("dark_mode", dark).apply()
+        buildShell()
+        showPage(4)
     }
 
     private fun setLanguage(value: String) {
@@ -369,7 +406,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             textSize = 18f
             setTextColor(orange)
-            background = rounded(Color.rgb(52, 39, 27), 12)
+            background = rounded(if (isDark) Color.rgb(52, 39, 27) else Color.rgb(255, 239, 222), 12)
         }
         row.addView(badge, LinearLayout.LayoutParams(dp(43), dp(43)))
         val textCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(8), 0) }
@@ -399,19 +436,19 @@ class MainActivity : Activity() {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(16), dp(16), dp(16))
         background = if (highlight) GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.rgb(56, 39, 27), Color.rgb(25, 31, 43))).apply {
+            intArrayOf(if (isDark) Color.rgb(56, 39, 27) else Color.rgb(255, 247, 237), if (isDark) Color.rgb(25, 31, 43) else Color.WHITE)).apply {
                 cornerRadius = dp(21).toFloat()
-                setStroke(dp(1), Color.rgb(111, 70, 37))
-            } else rounded(panel, 18).apply { setStroke(dp(1), Color.rgb(42, 51, 66)) }
+                setStroke(dp(1), if (isDark) Color.rgb(111, 70, 37) else Color.rgb(245, 190, 145))
+            } else rounded(panel, 18).apply { setStroke(dp(1), if (isDark) Color.rgb(42, 51, 66) else Color.rgb(225, 229, 235)) }
     }
 
     private fun edit(hintText: String, multi: Boolean) = EditText(this).apply {
         hint = hintText
-        setHintTextColor(Color.rgb(120, 132, 150))
+        setHintTextColor(if (isDark) Color.rgb(120, 132, 150) else Color.rgb(125, 135, 148))
         setTextColor(white)
         textSize = 13f
         setPadding(dp(13), dp(12), dp(13), dp(12))
-        background = rounded(Color.rgb(13, 18, 27), 12).apply { setStroke(dp(1), Color.rgb(55, 65, 82)) }
+        background = rounded(if (isDark) Color.rgb(13, 18, 27) else Color.WHITE, 12).apply { setStroke(dp(1), if (isDark) Color.rgb(55, 65, 82) else Color.rgb(210, 216, 224)) }
         inputType = if (multi) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS else InputType.TYPE_CLASS_TEXT
         if (!multi) setSingleLine(true)
         gravity = if (multi) Gravity.TOP or (if (ar) Gravity.RIGHT else Gravity.LEFT) else Gravity.CENTER_VERTICAL or (if (ar) Gravity.RIGHT else Gravity.LEFT)
