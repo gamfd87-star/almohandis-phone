@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS installations (
   device_id TEXT PRIMARY KEY,
-  trial_started_at TEXT,
+  trial_started_at TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
 
