@@ -57,6 +57,7 @@ class MainActivity : Activity() {
         buildShell()
         showPage(0)
         requestPermissionsIfNeeded()
+        refreshLicenseStatus()
     }
 
     private fun buildShell() {
@@ -226,17 +227,49 @@ class MainActivity : Activity() {
             thumbTintList = android.content.res.ColorStateList.valueOf(white)
             trackTintList = android.content.res.ColorStateList.valueOf(orange)
             setOnCheckedChangeListener { _, checked ->
+                if (!checked) {
+                    prefs.edit().putBoolean("enabled", false).apply()
+                    showPage(0)
+                    return@setOnCheckedChangeListener
+                }
                 val has = prefs.getString("telegram_accounts", "").orEmpty().lineSequence().any { it.contains("|") }
-                if (checked && !has) {
+                if (!has) {
                     isChecked = false
                     Toast.makeText(this@MainActivity, tr("أضف وجهة Telegram أولاً", "Add a Telegram destination first"), Toast.LENGTH_LONG).show()
-                } else {
-                    prefs.edit().putBoolean("enabled", checked).apply()
-                    showPage(0)
+                    return@setOnCheckedChangeListener
                 }
+                isEnabled = false
+                Thread {
+                    try {
+                        val license = LicenseApi.startTrial(this@MainActivity)
+                        runOnUiThread {
+                            masterSwitch.isEnabled = true
+                            if (license.status == "trial" || license.status == "licensed") {
+                                prefs.edit().putBoolean("enabled", true).apply()
+                                Toast.makeText(this@MainActivity, tr("تم تشغيل خدمة التحويل", "Forwarding service started"), Toast.LENGTH_SHORT).show()
+                            } else {
+                                prefs.edit().putBoolean("enabled", false).apply()
+                                masterSwitch.isChecked = false
+                                Toast.makeText(this@MainActivity, tr("انتهت التجربة؛ فعّل اشتراكك للمتابعة", "Trial expired; activate a subscription to continue"), Toast.LENGTH_LONG).show()
+                                showActivationDialog()
+                            }
+                            showPage(0)
+                        }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            masterSwitch.isEnabled = true
+                            masterSwitch.isChecked = false
+                            prefs.edit().putBoolean("enabled", false).apply()
+                            Toast.makeText(this@MainActivity, error.message ?: tr("تعذر الاتصال بخادم التراخيص", "Could not reach the license server"), Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }.start()
             }
         }
         hero.addView(masterSwitch)
+        hero.addView(secondaryButton(tr("تفعيل الاشتراك / إدخال رمز", "Activate subscription / Enter code")) {
+            showActivationDialog()
+        }, lp(top = 10))
         content.addView(hero, lp(bottom = 14))
 
         content.addView(sectionHeader(tr("نظرة عامة", "OVERVIEW"), tr("كل أدواتك في مكان واحد", "Your tools at a glance")), lp(bottom = 9))
@@ -372,6 +405,66 @@ class MainActivity : Activity() {
         content.addView(actionRow("♧", tr("الخصوصية والأمان", "Privacy and security"), tr("تعرف على طريقة معالجة الرسائل", "Learn how messages are handled")) { showHelp(tr("تتم معالجة الرسائل على هاتفك ثم إرسالها إلى وجهات Telegram التي تضيفها. قد تتضمن الرسائل بيانات حساسة؛ أضف وجهات تثق بها فقط. لا تشارك BOT TOKEN مع أحد.", "Messages are processed on your phone and sent to the Telegram destinations you configure. SMS may contain sensitive data; only add trusted destinations. Never share your BOT TOKEN.")) }, lp(bottom = 8))
         content.addView(actionRow("★", tr("مجاني بالكامل", "Completely free"), tr("دون اشتراكات أو إعلانات داخل التطبيق", "No in-app subscriptions or ads"), null), lp(bottom = 8))
         content.addView(brandFooter(), lp(top = 12))
+    }
+
+    private fun refreshLicenseStatus() {
+        Thread {
+            try {
+                val license = LicenseApi.check(this@MainActivity)
+                runOnUiThread {
+                    if (license.status == "expired" || license.status == "not_started") {
+                        if (prefs.getBoolean("enabled", false)) {
+                            prefs.edit().putBoolean("enabled", false).apply()
+                            if (page == 0) showPage(0)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Fail closed in TelegramForwardWorker before any SMS is sent.
+            }
+        }.start()
+    }
+
+    private fun showActivationDialog() {
+        val input = EditText(this).apply {
+            hint = tr("أدخل رمز التفعيل", "Enter activation code")
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle(tr("تفعيل اشتراك المهندس فون", "Activate Almohands subscription"))
+            .setMessage(tr("انتهت الفترة المجانية أو لم يتم تفعيل اشتراكك. للتواصل: 778928872", "Your free trial has ended or your subscription is inactive. Contact: 778928872"))
+            .setView(input)
+            .setNegativeButton(tr("إغلاق", "Close"), null)
+            .setPositiveButton(tr("تفعيل", "Activate"), null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val code = input.text.toString().trim()
+                if (code.isBlank()) {
+                    input.error = tr("أدخل رمز التفعيل", "Enter the activation code")
+                    return@setOnClickListener
+                }
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                Thread {
+                    try {
+                        LicenseApi.activate(this@MainActivity, code)
+                        runOnUiThread {
+                            dialog.dismiss()
+                            Toast.makeText(this@MainActivity, tr("تم تفعيل الاشتراك. يمكنك تشغيل الخدمة الآن.", "Subscription activated. You can now start the service."), Toast.LENGTH_LONG).show()
+                            refreshLicenseStatus()
+                        }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                            Toast.makeText(this@MainActivity, error.message ?: tr("تعذر تفعيل الرمز", "Could not activate the code"), Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }.start()
+            }
+        }
+        dialog.show()
     }
 
     private fun saveDestinations() {
