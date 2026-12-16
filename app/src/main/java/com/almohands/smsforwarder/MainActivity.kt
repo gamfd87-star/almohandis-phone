@@ -232,6 +232,12 @@ class MainActivity : Activity() {
                     showPage(0)
                     return@setOnCheckedChangeListener
                 }
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECEIVE_SMS) != PackageManager.PERMISSION_GRANTED) {
+                    isChecked = false
+                    requestPermissionsIfNeeded()
+                    Toast.makeText(this@MainActivity, tr("اسمح للتطبيق باستقبال الرسائل أولاً؛ لم تبدأ التجربة.", "Allow SMS permission first; your trial has not started."), Toast.LENGTH_LONG).show()
+                    return@setOnCheckedChangeListener
+                }
                 val has = prefs.getString("telegram_accounts", "").orEmpty().lineSequence().any { it.contains("|") }
                 if (!has) {
                     isChecked = false
