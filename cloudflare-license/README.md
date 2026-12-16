@@ -2,8 +2,8 @@
 
 ## السلوك المعتمد
 - تثبيت التطبيق أو فتحه أو إعداد Telegram لا يبدأ التجربة.
-- \`POST /api/v1/license/check\` فحص للقراءة فقط ولا ينشئ سجلاً ولا يبدأ المؤقت.
-- تبدأ التجربة مرة واحدة فقط عند ضغط العميل «تشغيل التحويل»، عندما يستدعي التطبيق \`POST /api/v1/license/trial/start\`.
+- `POST /api/v1/license/check` فحص للقراءة فقط ولا ينشئ سجلاً ولا يبدأ المؤقت.
+- تبدأ التجربة مرة واحدة فقط عند ضغط العميل «تشغيل التحويل»، عندما يستدعي التطبيق `POST /api/v1/license/trial/start`.
 - مدة التجربة 72 ساعة متواصلة بحسب توقيت الخادم. إيقاف التحويل أو إعادة تشغيل الهاتف لا يوقف المؤقت ولا يعيده.
 - بعد انتهاء التجربة يجب أن يمنع التطبيق إرسال الرسائل ويعرض شاشة إدخال رمز التفعيل ورقم الإدارة 778928872.
 - الاشتراك المدفوع يبدأ عند التفعيل. إذا كان لدى الجهاز اشتراك مدفوع فعال، تضاف مدة الرمز الجديد بعد تاريخ انتهاء الاشتراك الحالي.
@@ -11,37 +11,37 @@
 - لا يُرسل محتوى SMS إلى هذا الخادم ولا يُخزن فيه.
 
 ## المكونات
-- Cloudflare Worker: واجهة API ولوحة الإدارة على المسار \`/admin\`.
+- Cloudflare Worker: واجهة API ولوحة الإدارة على المسار `/admin`.
 - Cloudflare D1: بيانات الأجهزة والتجارب والتراخيص ومحاولات التفعيل.
 - Android: يحتفظ بمعرّف UUID عشوائي محلياً؛ لا يستخدم IMEI أو رقم الهاتف.
 
 ## إعداد Cloudflare
-1. تأكد من وجود D1 باسم \`almohands-licenses\` ومعرّفها المسجل في \`wrangler.toml\`.
+1. تأكد من وجود D1 باسم `almohands-licenses` ومعرّفها المسجل في `wrangler.toml`.
 2. نفّذ المخطط على قاعدة D1 البعيدة:
-   \`npx wrangler d1 execute almohands-licenses --remote --file=./schema.sql\`
+   `npx wrangler d1 execute almohands-licenses --remote --file=./schema.sql`
 3. عيّن سر الإدارة من بيئة آمنة:
-   \`npx wrangler secret put ADMIN_API_KEY\`
+   `npx wrangler secret put ADMIN_API_KEY`
    استخدم قيمة عشوائية طويلة وفريدة. لا تضعها في التطبيق أو المستودع.
 4. انشر Worker:
-   \`npx wrangler deploy\`
-5. اختبر \`/health\` ثم افتح \`/admin\`.
+   `npx wrangler deploy`
+5. اختبر `/health` ثم افتح `/admin`.
 
 ## API
-- \`GET /health\`: فحص جاهزية الخدمة.
-- \`POST /api/v1/license/check\`: جسم الطلب \`{"deviceId":"<UUID>"}\`؛ لا يبدأ التجربة.
-- \`POST /api/v1/license/trial/start\`: جسم الطلب \`{"deviceId":"<UUID>"}\`؛ يبدأ التجربة مرة واحدة فقط عند أول تشغيل فعلي.
-- \`POST /api/v1/license/activate\`: جسم الطلب \`{"deviceId":"<UUID>","code":"XXXX-..."}\`.
-- \`GET /api/admin/licenses\`: يتطلب \`Authorization: Bearer ADMIN_API_KEY\`.
-- \`POST /api/admin/licenses\`: يتطلب المصادقة، والجسم \`{"durationDays":30,"note":"..."}\`.
-- \`POST /api/admin/licenses/:id/revoke\`: إيقاف الترخيص.
+- `GET /health`: فحص جاهزية الخدمة.
+- `POST /api/v1/license/check`: جسم الطلب `{"deviceId":"<UUID>"}`؛ لا يبدأ التجربة.
+- `POST /api/v1/license/trial/start`: جسم الطلب `{"deviceId":"<UUID>"}`؛ يبدأ التجربة مرة واحدة فقط عند أول تشغيل فعلي.
+- `POST /api/v1/license/activate`: جسم الطلب `{"deviceId":"<UUID>","code":"XXXX-..."}`.
+- `GET /api/admin/licenses`: يتطلب `Authorization: Bearer ADMIN_API_KEY`.
+- `POST /api/admin/licenses`: يتطلب المصادقة، والجسم `{"durationDays":30,"note":"..."}`.
+- `POST /api/admin/licenses/:id/revoke`: إيقاف الترخيص.
 
 ## قاعدة البيانات الحالية
-المخطط الأساسي أعلاه مناسب لقاعدة جديدة. إذا سبق تنفيذ المخطط القديم على D1، استخدم ترحيل \`migrations/0002_trial_nullable.sql\` بدلاً من إعادة إنشاء قاعدة البيانات.
+المخطط الأساسي أعلاه مناسب لقاعدة جديدة. إذا سبق تنفيذ المخطط القديم على D1، استخدم ترحيل `migrations/0002_trial_nullable.sql` بدلاً من إعادة إنشاء قاعدة البيانات.
 
 ## الأمان والخصوصية
 - رموز التفعيل لا تُخزن كنص صريح؛ يُخزن SHA-256 ويظهر الرمز مرة واحدة عند إنشائه.
 - محاولات التفعيل محدودة لكل عنوان IP بعد تجزئته؛ لا يُخزن عنوان IP الخام.
-- لوحة الإدارة تستخدم \`textContent\` لعرض بيانات قاعدة البيانات لتجنب حقن HTML في قيم العملاء.
+- لوحة الإدارة تستخدم `textContent` لعرض بيانات قاعدة البيانات لتجنب حقن HTML في قيم العملاء.
 - لا يحتوي الخادم على محتوى رسائل SMS أو BOT TOKEN أو CHAT ID.
 - يجب اختبار التطبيق على جهاز حقيقي قبل الاعتماد. UUID محلي وسيلة ربط عملية، لكنه ليس حماية مطلقة ضد إعادة تثبيت التطبيق أو العبث بجهاز معدل.
-- لا تضع \`ADMIN_API_KEY\` في APK مطلقاً.
+- لا تضع `ADMIN_API_KEY` في APK مطلقاً.
