@@ -67,11 +67,9 @@ async function startTrial(request, env) {
     remainingMs: Math.max(0, Date.parse(paid.expires_at) - Date.parse(now))
   });
 
+  // The first insert starts the trial; INSERT OR IGNORE makes repeated starts idempotent.
   await env.DB.prepare(`INSERT OR IGNORE INTO installations (device_id, trial_started_at, created_at)
-    VALUES (?, NULL, ?)`).bind(body.deviceId, now).run();
-  // The conditional update makes the first start permanent and safe to repeat.
-  await env.DB.prepare(`UPDATE installations SET trial_started_at = ?
-    WHERE device_id = ? AND trial_started_at IS NULL`).bind(now, body.deviceId).run();
+    VALUES (?, ?, ?)`).bind(body.deviceId, now, now).run();
 
   const installation = await readInstallation(env.DB, body.deviceId);
   return trialResponse(installation?.trial_started_at || null, nowIso());
