@@ -1,9 +1,9 @@
-val licenseApiBaseUrl = providers.gradleProperty("LICENSE_API_BASE_URL").orElse("").get()
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+val licenseApiBaseUrl = providers.gradleProperty("LICENSE_API_BASE_URL").orElse("").get()
 
 android {
     buildFeatures {
