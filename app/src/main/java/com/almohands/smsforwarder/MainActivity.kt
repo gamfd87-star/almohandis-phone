@@ -403,7 +403,7 @@ class MainActivity : Activity() {
         content.addView(appearance, lp(bottom = 12))
         content.addView(actionRow("ⓘ", tr("عن المهندس فون", "About Almohands Phone"), tr("هوية الشركة ومعلومات التطبيق", "Company identity and app information")) { showAbout() }, lp(bottom = 8))
         content.addView(actionRow("♧", tr("الخصوصية والأمان", "Privacy and security"), tr("تعرف على طريقة معالجة الرسائل", "Learn how messages are handled")) { showHelp(tr("تتم معالجة الرسائل على هاتفك ثم إرسالها إلى وجهات Telegram التي تضيفها. قد تتضمن الرسائل بيانات حساسة؛ أضف وجهات تثق بها فقط. لا تشارك BOT TOKEN مع أحد.", "Messages are processed on your phone and sent to the Telegram destinations you configure. SMS may contain sensitive data; only add trusted destinations. Never share your BOT TOKEN.")) }, lp(bottom = 8))
-        content.addView(actionRow("★", tr("مجاني بالكامل", "Completely free"), tr("دون اشتراكات أو إعلانات داخل التطبيق", "No in-app subscriptions or ads"), null), lp(bottom = 8))
+        content.addView(actionRow("★", tr("تجربة مجانية", "Free trial"), tr("3 أيام مجاناً ثم يلزم رمز تفعيل لمواصلة التحويل", "3 days free, then an activation code is required"), null), lp(bottom = 8))
         content.addView(brandFooter(), lp(top = 12))
     }
 
@@ -412,11 +412,15 @@ class MainActivity : Activity() {
             try {
                 val license = LicenseApi.check(this@MainActivity)
                 runOnUiThread {
-                    if (license.status == "expired" || license.status == "not_started") {
-                        if (prefs.getBoolean("enabled", false)) {
-                            prefs.edit().putBoolean("enabled", false).apply()
-                            if (page == 0) showPage(0)
+                    if (license.status == "expired") {
+                        prefs.edit().putBoolean("enabled", false).apply()
+                        if (page == 0) {
+                            showPage(0)
+                            showActivationDialog()
                         }
+                    } else if (license.status == "not_started" && prefs.getBoolean("enabled", false)) {
+                        prefs.edit().putBoolean("enabled", false).apply()
+                        if (page == 0) showPage(0)
                     }
                 }
             } catch (_: Exception) {
