@@ -83,7 +83,8 @@ async function consumeActivationAttempt(request, env, now) {
   if (row?.blocked_until && row.blocked_until > now) return false;
 
   const windowMs = 15 * 60 * 1000;
-  if (!row || Date.parse(row.window_started_at) + windowMs <= Date.parse(now)) {
+  if (!row || Date.parse(row.window_started_at) + windowMs <= Date.parse(now) ||
+      (row.blocked_until && row.blocked_until <= now)) {
     await env.DB.prepare(`INSERT INTO activation_attempts (ip_hash, window_started_at, attempts, blocked_until)
       VALUES (?, ?, 1, NULL)
       ON CONFLICT(ip_hash) DO UPDATE SET window_started_at = excluded.window_started_at,
