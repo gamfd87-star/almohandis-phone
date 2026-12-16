@@ -14,7 +14,7 @@ async function sha256(value) {
 }
 function isAdmin(request, env) {
   const supplied = request.headers.get("authorization") || "";
-  return Boolean(env.ADMIN_API_KEY) && supplied === \`Bearer \${env.ADMIN_API_KEY}\`;
+  return Boolean(env.ADMIN_API_KEY) && supplied === `Bearer ${env.ADMIN_API_KEY}`;
 }
 function makeCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -22,10 +22,10 @@ function makeCode() {
   return raw.match(/.{1,4}/g).join("-");
 }
 async function readActiveLicense(db, deviceId, now) {
-  return db.prepare(\`SELECT id, duration_days, activated_at, expires_at, revoked_at
+  return db.prepare(`SELECT id, duration_days, activated_at, expires_at, revoked_at
     FROM licenses
     WHERE device_id = ? AND revoked_at IS NULL AND expires_at > ?
-    ORDER BY expires_at DESC LIMIT 1\`).bind(deviceId, now).first();
+    ORDER BY expires_at DESC LIMIT 1`).bind(deviceId, now).first();
 }
 async function readInstallation(db, deviceId) {
   return db.prepare("SELECT device_id, trial_started_at FROM installations WHERE device_id = ?")
@@ -67,11 +67,11 @@ async function startTrial(request, env) {
     remainingMs: Math.max(0, Date.parse(paid.expires_at) - Date.parse(now))
   });
 
-  await env.DB.prepare(\`INSERT OR IGNORE INTO installations (device_id, trial_started_at, created_at)
-    VALUES (?, NULL, ?)\`).bind(body.deviceId, now).run();
+  await env.DB.prepare(`INSERT OR IGNORE INTO installations (device_id, trial_started_at, created_at)
+    VALUES (?, NULL, ?)`).bind(body.deviceId, now).run();
   // The conditional update makes the first start permanent and safe to repeat.
-  await env.DB.prepare(\`UPDATE installations SET trial_started_at = ?
-    WHERE device_id = ? AND trial_started_at IS NULL\`).bind(now, body.deviceId).run();
+  await env.DB.prepare(`UPDATE installations SET trial_started_at = ?
+    WHERE device_id = ? AND trial_started_at IS NULL`).bind(now, body.deviceId).run();
 
   const installation = await readInstallation(env.DB, body.deviceId);
   return trialResponse(installation?.trial_started_at || null, nowIso());
@@ -86,10 +86,10 @@ async function consumeActivationAttempt(request, env, now) {
 
   const windowMs = 15 * 60 * 1000;
   if (!row || Date.parse(row.window_started_at) + windowMs <= Date.parse(now)) {
-    await env.DB.prepare(\`INSERT INTO activation_attempts (ip_hash, window_started_at, attempts, blocked_until)
+    await env.DB.prepare(`INSERT INTO activation_attempts (ip_hash, window_started_at, attempts, blocked_until)
       VALUES (?, ?, 1, NULL)
       ON CONFLICT(ip_hash) DO UPDATE SET window_started_at = excluded.window_started_at,
-        attempts = 1, blocked_until = NULL\`).bind(ipHash, now).run();
+        attempts = 1, blocked_until = NULL`).bind(ipHash, now).run();
     return true;
   }
 
@@ -110,26 +110,26 @@ async function activateLicense(request, env) {
   const normalized = body.code.toUpperCase().replace(/[^A-F0-9]/g, "");
   if (!/^[A-F0-9]{32}$/.test(normalized)) return fail("رمز التفعيل غير صحيح", 400);
   const codeHash = await sha256(normalized);
-  const license = await env.DB.prepare(\`SELECT id, duration_days, device_id, activated_at, expires_at, revoked_at
-    FROM licenses WHERE code_hash = ?\`).bind(codeHash).first();
+  const license = await env.DB.prepare(`SELECT id, duration_days, device_id, activated_at, expires_at, revoked_at
+    FROM licenses WHERE code_hash = ?`).bind(codeHash).first();
   if (!license || license.revoked_at) return fail("رمز التفعيل غير صالح أو موقوف", 403);
   // A code is single-use, including on the same device.
   if (license.device_id || license.activated_at) return fail("تم استخدام رمز التفعيل من قبل", 409);
 
-  const current = await env.DB.prepare(\`SELECT MAX(expires_at) AS latest_expiry
-    FROM licenses WHERE device_id = ? AND revoked_at IS NULL AND expires_at > ?\`)
+  const current = await env.DB.prepare(`SELECT MAX(expires_at) AS latest_expiry
+    FROM licenses WHERE device_id = ? AND revoked_at IS NULL AND expires_at > ?`)
     .bind(body.deviceId, now).first();
   const startMs = Math.max(Date.parse(now), current?.latest_expiry ? Date.parse(current.latest_expiry) : 0);
   const activatedAt = new Date(startMs).toISOString();
   const expiresAt = new Date(startMs + Number(license.duration_days) * DAY_MS).toISOString();
-  const result = await env.DB.prepare(\`UPDATE licenses SET device_id = ?, activated_at = ?, expires_at = ?
-    WHERE id = ? AND device_id IS NULL AND activated_at IS NULL AND revoked_at IS NULL\`)
+  const result = await env.DB.prepare(`UPDATE licenses SET device_id = ?, activated_at = ?, expires_at = ?
+    WHERE id = ? AND device_id IS NULL AND activated_at IS NULL AND revoked_at IS NULL`)
     .bind(body.deviceId, activatedAt, expiresAt, license.id).run();
   if (!result.meta?.changes) return fail("تم استخدام الرمز أو تغيّرت حالته. حدّث الصفحة وحاول مجدداً.", 409);
   return json({ ok: true, status: "licensed", activatedAt, expiresAt });
 }
 
-const adminHtml = \`<!doctype html>
+const adminHtml = `<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>إدارة تراخيص المهندس فون</title>
@@ -159,7 +159,7 @@ const wrap=document.createElement("div");wrap.className="table-wrap";wrap.append
 async function createLicense(){try{const days=Number(el("days").value);const data=await api("/api/admin/licenses","POST",{durationDays:days,note:el("note").value});el("newcode").textContent="احفظ الرمز الآن؛ لن يظهر مرة أخرى:\\n"+data.code;await loadList()}catch(error){notice(error.message)}}
 async function revoke(id){if(!confirm("إيقاف هذا الترخيص؟"))return;try{await api("/api/admin/licenses/"+id+"/revoke","POST",{});await loadList()}catch(error){notice(error.message)}}
 el("login").addEventListener("click",loadList);el("create").addEventListener("click",createLicense);
-</script></body></html>\`;
+</script></body></html>`;
 
 export default {
   async fetch(request, env) {
@@ -178,8 +178,8 @@ export default {
       if (url.pathname.startsWith("/api/admin/")) {
         if (!isAdmin(request, env)) return fail("غير مصرح", 401);
         if (url.pathname === "/api/admin/licenses" && request.method === "GET") {
-          const { results = [] } = await env.DB.prepare(\`SELECT id,duration_days,device_id,activated_at,expires_at,revoked_at,note,created_at
-            FROM licenses ORDER BY id DESC LIMIT 200\`).all();
+          const { results = [] } = await env.DB.prepare(`SELECT id,duration_days,device_id,activated_at,expires_at,revoked_at,note,created_at
+            FROM licenses ORDER BY id DESC LIMIT 200`).all();
           return json({ ok: true, licenses: results });
         }
         if (url.pathname === "/api/admin/licenses" && request.method === "POST") {
@@ -192,7 +192,7 @@ export default {
             .bind(hash, days, String(body.note || "").slice(0, 120), nowIso()).run();
           return json({ ok: true, code });
         }
-        const match = url.pathname.match(/^\\/api\\/admin\\/licenses\\/(\\d+)\\/revoke$/);
+        const match = url.pathname.match(/^\/api\/admin\/licenses\/(\d+)\/revoke$/);
         if (match && request.method === "POST") {
           const result = await env.DB.prepare("UPDATE licenses SET revoked_at=? WHERE id=? AND revoked_at IS NULL")
             .bind(nowIso(), Number(match[1])).run();
