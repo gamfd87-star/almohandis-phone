@@ -31,3 +31,16 @@ jobs:
         with:
           name: almohands-sms-forwarder-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+
+  validate-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Validate Cloudflare Worker bundle
+        working-directory: cloudflare-license
+        run: npx --yes wrangler@4 deploy --dry-run
