@@ -5,4 +5,4 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "almohands-licenses"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "4bcacc4b-c643-492a-9fa2-9efcf2861af3"
