@@ -4,7 +4,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "redesign/pro-dashboard", "feature/whatsapp-local-bridge" ]
+    branches: [ "main", "redesign/pro-dashboard", "feature/whatsapp-local-bridge", "feature/license-system-cloudflare" ]
 
 permissions:
   contents: read
@@ -23,7 +23,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build debug APK
-        run: gradle assembleDebug
+        env:
+          LICENSE_API_BASE_URL: ${{ vars.LICENSE_API_BASE_URL }}
+        run: gradle assembleDebug -PLICENSE_API_BASE_URL="$LICENSE_API_BASE_URL"
 
       - uses: actions/upload-artifact@v4
         with:
