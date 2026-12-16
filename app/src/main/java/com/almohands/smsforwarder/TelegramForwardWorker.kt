@@ -6,6 +6,9 @@ import androidx.work.WorkerParameters
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
@@ -33,7 +36,8 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
             append("📩 رسالة SMS جديدة\n")
             append("📱 الشريحة: ").append(sim).append("\n")
             append("👤 المرسل: ").append(sender).append("\n")
-            append("🕒 الوقت: ").append(timestamp).append("\n\n")
+            val readableTime = SimpleDateFormat("yyyy-MM-dd  hh:mm a", Locale.getDefault()).format(Date(timestamp))
+            append("🕒 الوقت: ").append(readableTime).append("\n\n")
             append(body)
         }
 
