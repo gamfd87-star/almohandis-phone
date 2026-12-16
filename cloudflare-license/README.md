@@ -26,6 +26,13 @@
    `npx wrangler deploy`
 5. اختبر `/health` ثم افتح `/admin`.
 
+## النشر عبر GitHub Actions
+يوجد سير عمل يدوي باسم `Deploy Almohands License API` في تبويب Actions. قبل تشغيله، أضف في إعدادات المستودع:
+- Secret باسم `CLOUDFLARE_API_TOKEN` بصلاحيات محدودة لنشر Workers وإدارة D1.
+- Secret باسم `ADMIN_API_KEY` بقيمة عشوائية طويلة وفريدة؛ لا تشاركها ولا تضعها في APK.
+بعد ذلك شغّل سير العمل واختر الفرع `feature/license-system-cloudflare`. سيطبق مخطط D1، ويضبط سر الإدارة، ثم ينشر Worker. عنوان `workers.dev` يظهر في سجل خطوة النشر.
+بعد النشر، أضف متغير مستودع باسم `LICENSE_API_BASE_URL` وقيمته عنوان Worker فقط، مثل `https://اسم-worker.اسم-النطاق.workers.dev`، ثم أعد تشغيل بناء APK.
+
 ## API
 - `GET /health`: فحص جاهزية الخدمة.
 - `POST /api/v1/license/check`: جسم الطلب `{"deviceId":"<UUID>"}`؛ لا يبدأ التجربة.
