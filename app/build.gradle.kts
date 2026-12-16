@@ -1,9 +1,14 @@
+val licenseApiBaseUrl = providers.gradleProperty("LICENSE_API_BASE_URL").orElse("").get()
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
 android {
+    buildFeatures {
+        buildConfig = true
+    }
     namespace = "com.almohands.smsforwarder"
     compileSdk = 35
 
@@ -13,6 +18,7 @@ android {
         targetSdk = 28
         versionCode = 3
         versionName = "0.1.0"
+        buildConfigField("String", "LICENSE_API_BASE_URL", "\"${licenseApiBaseUrl}\"")
     }
 
     compileOptions {
