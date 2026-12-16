@@ -71,17 +71,12 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(20), dp(14), dp(20), dp(12))
         }
-        val mark = TextView(this).apply {
-            text = "م"
-            textSize = 25f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(orange, Color.rgb(190, 76, 12))).apply {
-                cornerRadius = dp(16).toFloat()
-            }
+        val mark = ImageView(this).apply {
+            setImageResource(R.drawable.logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "المهندس فون لخدمات الاتصالات – تحويل الرسائل"
         }
-        header.addView(mark, LinearLayout.LayoutParams(dp(48), dp(48)))
+        header.addView(mark, LinearLayout.LayoutParams(dp(58), dp(58)))
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(11), 0, dp(8), 0) }
         brand.addView(label("المهندس فون", 18, white, true))
         brand.addView(label(tr("حلول اتصالات بذكاء", "SMART TELECOM SOLUTIONS"), 10, muted, true))
