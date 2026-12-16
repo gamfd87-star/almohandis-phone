@@ -50,7 +50,7 @@ class MainActivity : Activity() {
         isDark = prefs.getBoolean("dark_mode", true)
         if (!prefs.contains("allowed_senders")) {
             prefs.edit()
-                .putString("allowed_senders", "781335553,778928872,الكريمي,جيب")
+                .putString("allowed_senders", "781335553,778928872,الكريمي,AlKuraimi,جيب,Jeeb")
                 .putBoolean("sender_filter_enabled", true)
                 .apply()
         }
@@ -297,7 +297,7 @@ class MainActivity : Activity() {
         senderInput = edit(tr("781335553، 778928872، الكريمي، جيب", "781335553, 778928872, AlKuraimi, Jeeb"), true).apply {
             minLines = 3
             maxLines = 6
-            setText(prefs.getString("allowed_senders", "781335553,778928872,الكريمي,جيب"))
+            setText(prefs.getString("allowed_senders", "781335553,778928872,الكريمي,AlKuraimi,جيب,Jeeb"))
         }
         filterCard.addView(senderInput, LinearLayout.LayoutParams(-1, dp(105)).apply { topMargin = dp(8) })
         filterCard.addView(label(tr("اكتب كل رقم أو اسم في سطر مستقل أو افصل بينها بفاصلة. تتم المطابقة مع اسم المرسل كما يظهر في رسالة SMS.", "Enter one number or sender name per line, or separate them with commas. Matching uses the sender ID shown in the SMS."), 11, muted, false), lp(top = 7))
@@ -391,7 +391,7 @@ class MainActivity : Activity() {
 
     private fun saveSenderFilter() {
         val entries = senderInput.text.toString()
-            .split(",", "\\n", ";")
+            .split(',', '\n', ';')
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
