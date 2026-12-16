@@ -38,7 +38,8 @@
 - `POST /api/v1/license/check`: جسم الطلب `{"deviceId":"<UUID>"}`؛ لا يبدأ التجربة.
 - `POST /api/v1/license/trial/start`: جسم الطلب `{"deviceId":"<UUID>"}`؛ يبدأ التجربة مرة واحدة فقط عند أول تشغيل فعلي.
 - `POST /api/v1/license/activate`: جسم الطلب `{"deviceId":"<UUID>","code":"XXXX-..."}`.
-- `GET /api/admin/licenses`: يتطلب `Authorization: Bearer ADMIN_API_KEY`.
+- `GET /api/admin/licenses`: يعرض التراخيص الصادرة ويتطلب `Authorization: Bearer ADMIN_API_KEY`.
+- `GET /api/admin/installations`: يعرض الأجهزة التي بدأت تجربتها المجانية وتاريخ انتهائها، ويتطلب المصادقة نفسها.
 - `POST /api/admin/licenses`: يتطلب المصادقة، والجسم `{"durationDays":30,"note":"..."}`.
 - `POST /api/admin/licenses/:id/revoke`: إيقاف الترخيص.
 
