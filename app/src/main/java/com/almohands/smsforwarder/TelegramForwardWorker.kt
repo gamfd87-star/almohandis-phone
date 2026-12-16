@@ -13,6 +13,16 @@ import java.util.Locale
 class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences("forwarder", Context.MODE_PRIVATE)
+        val license = try {
+            LicenseApi.check(applicationContext)
+        } catch (_: Exception) {
+            return Result.retry()
+        }
+        if (license.status != "trial" && license.status != "licensed") {
+            prefs.edit().putBoolean("enabled", false).apply()
+            return Result.failure()
+        }
+
         val accounts = prefs.getString("telegram_accounts", "").orEmpty()
             .lineSequence()
             .map { it.trim() }
