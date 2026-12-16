@@ -1,5 +1,6 @@
 
 name: Build Android APK
+# Build and validate the license integration branch
 
 on:
   workflow_dispatch:
