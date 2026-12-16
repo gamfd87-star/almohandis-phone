@@ -48,6 +48,12 @@ class MainActivity : Activity() {
         language = prefs.getString("language", Locale.getDefault().language)?.takeIf { it == "ar" || it == "en" }
             ?: "ar"
         isDark = prefs.getBoolean("dark_mode", true)
+        if (!prefs.contains("allowed_senders")) {
+            prefs.edit()
+                .putString("allowed_senders", "781335553,778928872,الكريمي,جيب")
+                .putBoolean("sender_filter_enabled", true)
+                .apply()
+        }
         buildShell()
         showPage(0)
         requestPermissionsIfNeeded()
@@ -271,6 +277,38 @@ class MainActivity : Activity() {
         form.addView(label(tr("ملاحظة: ابدأ محادثة مع البوت وأرسل /start. لا تشارك رمز البوت مع أي شخص.", "Note: Start a chat with the bot and send /start. Never share your bot token."), 11, muted, false), lp(top = 8))
         form.addView(primaryButton(tr("حفظ وجهات Telegram", "Save Telegram destinations")) { saveDestinations() }, lp(top = 14))
         content.addView(form, lp(bottom = 12))
+
+        val filterCard = card()
+        filterCard.addView(label(tr("فلترة المرسلين", "SENDER FILTER"), 11, orange, true))
+        filterCard.addView(label(tr("حوّل رسائل جهات محددة فقط", "Forward messages from selected senders only"), 18, white, true), lp(top = 5))
+        filterCard.addView(label(tr("عند تفعيل الفلترة، لن تصل إلى Telegram إلا الرسائل الواردة من الأرقام أو الأسماء المكتوبة أدناه.", "When enabled, only messages from the numbers or names below will be forwarded to Telegram."), 12, muted, false), lp(top = 6))
+        val senderSwitch = Switch(this).apply {
+            text = tr("تفعيل فلترة المرسلين", "Enable sender filtering")
+            textSize = 13f
+            setTextColor(white)
+            isChecked = prefs.getBoolean("sender_filter_enabled", true)
+            thumbTintList = android.content.res.ColorStateList.valueOf(white)
+            trackTintList = android.content.res.ColorStateList.valueOf(orange)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("sender_filter_enabled", checked).apply()
+            }
+        }
+        filterCard.addView(senderSwitch, lp(top = 10))
+        senderInput = edit(tr("781335553، 778928872، الكريمي، جيب", "781335553, 778928872, AlKuraimi, Jeeb"), true).apply {
+            minLines = 3
+            maxLines = 6
+            setText(prefs.getString("allowed_senders", "781335553,778928872,الكريمي,جيب"))
+        }
+        filterCard.addView(senderInput, LinearLayout.LayoutParams(-1, dp(105)).apply { topMargin = dp(8) })
+        filterCard.addView(label(tr("اكتب كل رقم أو اسم في سطر مستقل أو افصل بينها بفاصلة. تتم المطابقة مع اسم المرسل كما يظهر في رسالة SMS.", "Enter one number or sender name per line, or separate them with commas. Matching uses the sender ID shown in the SMS."), 11, muted, false), lp(top = 7))
+        filterCard.addView(primaryButton(tr("حفظ قائمة المرسلين", "Save sender list")) { saveSenderFilter() }, lp(top = 12))
+        filterCard.addView(secondaryButton(tr("إيقاف الفلترة واستقبال كل الرسائل", "Disable filtering and receive all messages")) {
+            prefs.edit().putBoolean("sender_filter_enabled", false).apply()
+            senderSwitch.isChecked = false
+            Toast.makeText(this, tr("تم إيقاف الفلترة", "Sender filtering disabled"), Toast.LENGTH_SHORT).show()
+        }, lp(top = 8))
+        content.addView(filterCard, lp(bottom = 12))
+
         content.addView(actionRow("ⓘ", tr("كيف أحصل على BOT TOKEN و CHAT ID؟", "How do I get a BOT TOKEN and CHAT ID?"), tr("أنشئ بوتاً عبر BotFather ثم استخرج Chat ID", "Create a bot with BotFather, then get the chat ID")) {
             showHelp(tr("1. افتح Telegram وابحث عن @BotFather.\n2. أرسل /newbot واتبع التعليمات.\n3. احتفظ بالرمز السري BOT TOKEN.\n4. افتح البوت الجديد وأرسل /start.\n5. احصل على Chat ID باستخدام أداة موثوقة.", "1. Open Telegram and find @BotFather.\n2. Send /newbot and follow the steps.\n3. Keep the BOT TOKEN private.\n4. Open your bot and send /start.\n5. Obtain the Chat ID using a trusted method."))
         })
@@ -349,6 +387,20 @@ class MainActivity : Activity() {
         prefs.edit().putString("telegram_accounts", raw).apply()
         Toast.makeText(this, tr("تم حفظ الوجهات", "Destinations saved"), Toast.LENGTH_SHORT).show()
         showPage(1)
+    }
+
+    private fun saveSenderFilter() {
+        val entries = senderInput.text.toString()
+            .split(",", "\\n", ";")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        if (entries.isEmpty()) {
+            Toast.makeText(this, tr("أدخل رقماً أو اسماً واحداً على الأقل، أو أوقف الفلترة.", "Enter at least one sender, or disable filtering."), Toast.LENGTH_LONG).show()
+            return
+        }
+        prefs.edit().putString("allowed_senders", entries.joinToString(",")).apply()
+        Toast.makeText(this, tr("تم حفظ قائمة المرسلين", "Sender list saved"), Toast.LENGTH_SHORT).show()
     }
 
     private fun setThemeMode(dark: Boolean) {
