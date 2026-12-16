@@ -146,6 +146,7 @@ button.danger{background:#a93636;color:white}.row{display:flex;flex-wrap:wrap;al
 <section><h2>دخول المسؤول</h2><div class="row"><input id="key" type="password" autocomplete="off" placeholder="مفتاح الإدارة" aria-label="مفتاح الإدارة"><button id="login">دخول / تحديث</button></div><div id="notice" class="muted" role="status"></div></section>
 <section><h2>إصدار ترخيص جديد</h2><div class="row"><label>مدة الاشتراك بالأيام <input id="days" type="number" min="1" max="3650" value="30"></label><label>ملاحظة <input id="note" maxlength="120" placeholder="اسم العميل أو ملاحظة"></label><button id="create">إصدار رمز جديد</button></div><pre id="newcode"></pre></section>
 <section><h2>التراخيص الصادرة</h2><div id="list" class="muted">سجل الدخول لعرض التراخيص.</div></section>
+<section><h2>التجارب المجانية</h2><div id="trials" class="muted">سجل الدخول لعرض التجارب.</div></section>
 <script>
 const el=(id)=>document.getElementById(id);
 const notice=(message)=>{el("notice").textContent=message};
@@ -154,7 +155,11 @@ function cell(row,value){const td=document.createElement("td");td.textContent=va
 async function loadList(){try{const data=await api("/api/admin/licenses");const table=document.createElement("table");const head=document.createElement("tr");["#","المدة (يوم)","ملاحظة","الجهاز","تاريخ التفعيل","تاريخ الانتهاء","الحالة","إجراء"].forEach(v=>{const th=document.createElement("th");th.textContent=v;head.appendChild(th)});table.appendChild(head);
 for(const item of data.licenses){const row=document.createElement("tr");cell(row,item.id);cell(row,item.duration_days);cell(row,item.note);cell(row,item.device_id?"مرتبط":"غير مستخدم");cell(row,item.activated_at);cell(row,item.expires_at);cell(row,item.revoked_at?"موقوف":(item.device_id?"مفعّل":"جاهز"));
 const action=cell(row,"");if(!item.revoked_at){const button=document.createElement("button");button.className="danger";button.textContent="إيقاف";button.addEventListener("click",()=>revoke(item.id));action.appendChild(button)}table.appendChild(row)}
-const wrap=document.createElement("div");wrap.className="table-wrap";wrap.appendChild(table);el("list").replaceChildren(wrap);notice("تم تحميل التراخيص.");}catch(error){notice(error.message)}}
+const wrap=document.createElement("div");wrap.className="table-wrap";wrap.appendChild(table);el("list").replaceChildren(wrap);
+const trialData=await api("/api/admin/installations");const trialTable=document.createElement("table");const trialHead=document.createElement("tr");
+["معرّف الجهاز","بداية التجربة","نهاية التجربة","الحالة"].forEach(v=>{const th=document.createElement("th");th.textContent=v;trialHead.appendChild(th)});trialTable.appendChild(trialHead);
+for(const item of trialData.installations){const row=document.createElement("tr");cell(row,item.device_id);cell(row,item.trial_started_at);cell(row,item.expires_at);cell(row,item.status);trialTable.appendChild(row)}
+const trialWrap=document.createElement("div");trialWrap.className="table-wrap";trialWrap.appendChild(trialTable);el("trials").replaceChildren(trialWrap);notice("تم تحميل التراخيص والتجارب.");}catch(error){notice(error.message)}}
 async function createLicense(){try{const days=Number(el("days").value);const data=await api("/api/admin/licenses","POST",{durationDays:days,note:el("note").value});el("newcode").textContent="احفظ الرمز الآن؛ لن يظهر مرة أخرى:\\n"+data.code;await loadList()}catch(error){notice(error.message)}}
 async function revoke(id){if(!confirm("إيقاف هذا الترخيص؟"))return;try{await api("/api/admin/licenses/"+id+"/revoke","POST",{});await loadList()}catch(error){notice(error.message)}}
 el("login").addEventListener("click",loadList);el("create").addEventListener("click",createLicense);
@@ -180,6 +185,16 @@ export default {
           const { results = [] } = await env.DB.prepare(`SELECT id,duration_days,device_id,activated_at,expires_at,revoked_at,note,created_at
             FROM licenses ORDER BY id DESC LIMIT 200`).all();
           return json({ ok: true, licenses: results });
+        }
+        if (url.pathname === "/api/admin/installations" && request.method === "GET") {
+          const { results = [] } = await env.DB.prepare(`SELECT device_id,trial_started_at,created_at
+            FROM installations ORDER BY created_at DESC LIMIT 200`).all();
+          const now = nowIso();
+          const installations = results.map((item) => {
+            const expiresAt = new Date(Date.parse(item.trial_started_at) + TRIAL_MS).toISOString();
+            return { ...item, expires_at: expiresAt, status: expiresAt > now ? "نشطة" : "منتهية" };
+          });
+          return json({ ok: true, installations });
         }
         if (url.pathname === "/api/admin/licenses" && request.method === "POST") {
           const body = await request.json().catch(() => null);
