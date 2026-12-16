@@ -572,7 +572,7 @@ class MainActivity : Activity() {
         c.gravity = Gravity.CENTER
         c.addView(label("ALMOHANDS PHONE", 12, orange, true).apply { gravity = Gravity.CENTER })
         c.addView(label(tr("تقنية أقرب إليك • صنع لخدمتك", "Technology closer to you • Made to serve"), 11, muted, false).apply { gravity = Gravity.CENTER }, lp(top = 5))
-        c.addView(label(tr("هذا التطبيق مجاني ولا يحتوي على إعلانات.", "This app is free and contains no ads."), 10, muted, false).apply { gravity = Gravity.CENTER }, lp(top = 5))
+        c.addView(label(tr("التجربة مجانية لمدة 3 أيام، ولا توجد إعلانات داخل التطبيق.", "Includes a 3-day free trial and no in-app ads."), 10, muted, false).apply { gravity = Gravity.CENTER }, lp(top = 5))
         return c
     }
 
