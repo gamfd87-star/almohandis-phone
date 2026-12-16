@@ -525,7 +525,7 @@ class MainActivity : Activity() {
     }
 
     private fun showAbout() {
-        val message = tr("المهندس فون – تحويل الرسائل\nإصدار تجريبي\n\nتطبيق مستقل لتحويل رسائل SMS إلى Telegram مباشرة من هاتفك.\n\nمجاني دون إعلانات أو اشتراكات.\n\nالموقع: almohandsphone", "Almohands Phone – SMS Forwarder\nPreview build\n\nAn independent app that forwards SMS to Telegram directly from your phone.\n\nFree, with no ads or subscriptions.")
+        val message = tr("المهندس فون – تحويل الرسائل\nإصدار تجريبي\n\nتطبيق مستقل لتحويل رسائل SMS إلى Telegram مباشرة من هاتفك.\n\nتجربة مجانية لمدة 3 أيام، ثم يلزم رمز تفعيل لمواصلة الخدمة.\n\nالموقع: almohandsphone", "Almohands Phone – SMS Forwarder\nPreview build\n\nAn independent app that forwards SMS to Telegram directly from your phone.\n\nIncludes a 3-day free trial; an activation code is required afterwards.")
         showHelp(message)
     }
 
