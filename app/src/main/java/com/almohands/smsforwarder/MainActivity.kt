@@ -235,7 +235,7 @@ class MainActivity : Activity() {
                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECEIVE_SMS) != PackageManager.PERMISSION_GRANTED) {
                     isChecked = false
                     requestPermissionsIfNeeded()
-                    Toast.makeText(this@MainActivity, tr("اسمح للتطبيق باستقبال الرسائل أولاً؛ لم تبدأ التجربة.", "Allow SMS permission first; your trial has not started."), Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, tr("اسمح للتطبيق باستقبال الرسائل أولاً؛ لن يبدأ التحويل قبل التفعيل.", "Allow SMS permission first; forwarding cannot start before activation."), Toast.LENGTH_LONG).show()
                     return@setOnCheckedChangeListener
                 }
                 val has = prefs.getString("telegram_accounts", "").orEmpty().lineSequence().any { it.contains("|") }
@@ -256,7 +256,7 @@ class MainActivity : Activity() {
                             } else {
                                 prefs.edit().putBoolean("enabled", false).apply()
                                 masterSwitch.isChecked = false
-                                Toast.makeText(this@MainActivity, tr("انتهت التجربة؛ فعّل اشتراكك للمتابعة", "Trial expired; activate a subscription to continue"), Toast.LENGTH_LONG).show()
+                                Toast.makeText(this@MainActivity, tr("التفعيل مطلوب؛ أدخل رمز الاشتراك للمتابعة", "Activation required; enter your subscription code to continue"), Toast.LENGTH_LONG).show()
                                 showActivationDialog()
                             }
                             showPage(0)
@@ -444,7 +444,7 @@ class MainActivity : Activity() {
         }
         val dialog = android.app.AlertDialog.Builder(this)
             .setTitle(tr("تفعيل اشتراك المهندس فون", "Activate Almohands subscription"))
-            .setMessage(tr("انتهت الفترة المجانية أو لم يتم تفعيل اشتراكك. للتواصل: 778928872", "Your free trial has ended or your subscription is inactive. Contact: 778928872"))
+            .setMessage(tr("لم يتم تفعيل اشتراكك. للتواصل: 778928872", "Your free trial has ended or your subscription is inactive. Contact: 778928872"))
             .setView(input)
             .setNegativeButton(tr("إغلاق", "Close"), null)
             .setPositiveButton(tr("تفعيل", "Activate"), null)
