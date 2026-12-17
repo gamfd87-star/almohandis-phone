@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val licenseApiBaseUrl = providers.gradleProperty("LICENSE_API_BASE_URL").orElse("").get()
+val licenseApiBaseUrl = providers.gradleProperty("LICENSE_API_BASE_URL").orElse("https://almohands-license-api.gamfd87.workers.dev").get()
 
 android {
     buildFeatures {
