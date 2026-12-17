@@ -409,7 +409,7 @@ class MainActivity : Activity() {
         content.addView(appearance, lp(bottom = 12))
         content.addView(actionRow("ⓘ", tr("عن المهندس فون", "About Almohands Phone"), tr("هوية الشركة ومعلومات التطبيق", "Company identity and app information")) { showAbout() }, lp(bottom = 8))
         content.addView(actionRow("♧", tr("الخصوصية والأمان", "Privacy and security"), tr("تعرف على طريقة معالجة الرسائل", "Learn how messages are handled")) { showHelp(tr("تتم معالجة الرسائل على هاتفك ثم إرسالها إلى وجهات Telegram التي تضيفها. قد تتضمن الرسائل بيانات حساسة؛ أضف وجهات تثق بها فقط. لا تشارك BOT TOKEN مع أحد.", "Messages are processed on your phone and sent to the Telegram destinations you configure. SMS may contain sensitive data; only add trusted destinations. Never share your BOT TOKEN.")) }, lp(bottom = 8))
-        content.addView(actionRow("★", tr("تجربة مجانية", "Free trial"), tr("3 أيام مجاناً ثم يلزم رمز تفعيل لمواصلة التحويل", "3 days free, then an activation code is required"), null), lp(bottom = 8))
+        content.addView(actionRow("★", tr("التفعيل مطلوب", "Activation required"), tr("يلزم رمز تفعيل قبل بدء تحويل الرسائل", "An activation code is required before forwarding can start"), null), lp(bottom = 8))
         content.addView(brandFooter(), lp(top = 12))
     }
 
@@ -531,7 +531,7 @@ class MainActivity : Activity() {
     }
 
     private fun showAbout() {
-        val message = tr("المهندس فون – تحويل الرسائل\nإصدار تجريبي\n\nتطبيق مستقل لتحويل رسائل SMS إلى Telegram مباشرة من هاتفك.\n\nتجربة مجانية لمدة 3 أيام، ثم يلزم رمز تفعيل لمواصلة الخدمة.\n\nالموقع: almohandsphone", "Almohands Phone – SMS Forwarder\nPreview build\n\nAn independent app that forwards SMS to Telegram directly from your phone.\n\nIncludes a 3-day free trial; an activation code is required afterwards.")
+        val message = tr("المهندس فون – تحويل الرسائل\nإصدار تجريبي\n\nتطبيق مستقل لتحويل رسائل SMS إلى Telegram مباشرة من هاتفك.\n\nيلزم رمز تفعيل قبل بدء الخدمة.\n\nالموقع: almohandsphone", "Almohands Phone – SMS Forwarder\nPreview build\n\nAn independent app that forwards SMS to Telegram directly from your phone.\n\nAn activation code is required before the service can start.")
         showHelp(message)
     }
 
@@ -572,7 +572,7 @@ class MainActivity : Activity() {
         c.gravity = Gravity.CENTER
         c.addView(label("ALMOHANDS PHONE", 12, orange, true).apply { gravity = Gravity.CENTER })
         c.addView(label(tr("تقنية أقرب إليك • صنع لخدمتك", "Technology closer to you • Made to serve"), 11, muted, false).apply { gravity = Gravity.CENTER }, lp(top = 5))
-        c.addView(label(tr("التجربة مجانية لمدة 3 أيام، ولا توجد إعلانات داخل التطبيق.", "Includes a 3-day free trial and no in-app ads."), 10, muted, false).apply { gravity = Gravity.CENTER }, lp(top = 5))
+        c.addView(label(tr("يلزم رمز تفعيل قبل تشغيل الخدمة، ولا توجد إعلانات داخل التطبيق.", "Activation is required before using the service; no in-app ads."), 10, muted, false).apply { gravity = Gravity.CENTER }, lp(top = 5))
         return c
     }
 
