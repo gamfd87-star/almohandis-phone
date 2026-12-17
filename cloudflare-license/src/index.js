@@ -5,7 +5,7 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 const fail = (message, status = 400) => json({ ok: false, message }, status);
 const nowIso = () => new Date().toISOString();
 const DAY_MS = 86400000;
-const TRIAL_MS = 72 * 60 * 60 * 1000;
+const TRIAL_MS = 0;
 const validDevice = (value) => typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value);
 
 async function sha256(value) {
@@ -32,6 +32,7 @@ async function readInstallation(db, deviceId) {
     .bind(deviceId).first();
 }
 function trialResponse(trialStartedAt, now) {
+  if (TRIAL_MS <= 0) return json({ ok: true, status: "expired", expiresAt: now, remainingMs: 0 });
   if (!trialStartedAt) return json({ ok: true, status: "not_started", remainingMs: TRIAL_MS });
   const end = Date.parse(trialStartedAt) + TRIAL_MS;
   const remainingMs = end - Date.parse(now);
