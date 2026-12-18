@@ -3,12 +3,12 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val licenseApiBaseUrl = providers.gradleProperty("LICENSE_API_BASE_URL").orElse("https://almohands-license-api.gamfd87.workers.dev").get()
+val licenseApiBaseUrl = providers.gradleProperty("LICENSE_API_BASE_URL")
+    .orElse("https://almohandis-phone.netlify.app/license-api")
+    .get()
 
 android {
-    buildFeatures {
-        buildConfig = true
-    }
+    buildFeatures { buildConfig = true }
     namespace = "com.almohands.smsforwarder"
     compileSdk = 35
 
@@ -16,8 +16,8 @@ android {
         applicationId = "com.almohands.smsforwarder"
         minSdk = 23
         targetSdk = 28
-        versionCode = 3
-        versionName = "0.1.0"
+        versionCode = 4
+        versionName = "0.1.1"
         buildConfigField("String", "LICENSE_API_BASE_URL", "\"${licenseApiBaseUrl}\"")
     }
 
@@ -25,9 +25,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    kotlinOptions { jvmTarget = "17" }
 }
 
 dependencies {
