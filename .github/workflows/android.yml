@@ -4,7 +4,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "redesign/pro-dashboard", "feature/whatsapp-local-bridge", "feature/license-system-cloudflare", "feature/telegram-reply-to-sms", "feature/numbered-telegram-replies" ]
+    branches: [ "main", "redesign/pro-dashboard", "feature/whatsapp-local-bridge", "feature/license-system-cloudflare", "feature/telegram-reply-to-sms", "feature/numbered-telegram-replies", "feature/background-replies-premium-ui" ]
 
 permissions:
   contents: read
