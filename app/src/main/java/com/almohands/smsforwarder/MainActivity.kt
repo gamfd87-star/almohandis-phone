@@ -126,7 +126,10 @@ class MainActivity : Activity() {
             }
         }
         header.addView(themeButton, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(8) })
-        root.addView(header)
+        header.background = rounded(panel, 22)
+        root.addView(header, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(16), dp(12), dp(16), dp(8))
+        })
 
         val titleWrap = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -163,7 +166,8 @@ class MainActivity : Activity() {
             val tab = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(2), dp(3), dp(2), dp(2))
+                setPadding(dp(4), dp(7), dp(4), dp(6))
+                if (selected) background = rounded(panel2, 14)
                 setOnClickListener { showPage(index) }
             }
             val selected = index == page
@@ -207,7 +211,8 @@ class MainActivity : Activity() {
             val tab = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(2), dp(3), dp(2), dp(2))
+                setPadding(dp(4), dp(7), dp(4), dp(6))
+                if (selected) background = rounded(panel2, 14)
                 setOnClickListener { showPage(i) }
             }
             tab.addView(label(glyphs[i], 21, if (selected) orange else muted, true).apply { gravity = Gravity.CENTER })
@@ -551,6 +556,10 @@ class MainActivity : Activity() {
             return
         }
         prefs.edit().putString("telegram_accounts", raw).apply()
+        if (prefs.getBoolean("reply_enabled", false)) {
+            stopReplyService()
+            startReplyService()
+        }
         Toast.makeText(this, tr("تم حفظ الوجهات", "Destinations saved"), Toast.LENGTH_SHORT).show()
         showPage(1)
     }
@@ -611,7 +620,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(13), dp(14), dp(13))
-            background = rounded(panel, 16)
+            background = rounded(panel, 18).apply { setStroke(dp(1), if (isDark) Color.rgb(42, 51, 66) else Color.rgb(225, 229, 235)) }
             if (action != null) setOnClickListener { action() }
         }
         val badge = TextView(this).apply {
@@ -652,7 +661,7 @@ class MainActivity : Activity() {
             intArrayOf(if (isDark) Color.rgb(56, 39, 27) else Color.rgb(255, 247, 237), if (isDark) Color.rgb(25, 31, 43) else Color.WHITE)).apply {
                 cornerRadius = dp(21).toFloat()
                 setStroke(dp(1), if (isDark) Color.rgb(111, 70, 37) else Color.rgb(245, 190, 145))
-            } else rounded(panel, 18).apply { setStroke(dp(1), if (isDark) Color.rgb(42, 51, 66) else Color.rgb(225, 229, 235)) }
+            } else rounded(panel, 22).apply { setStroke(dp(1), if (isDark) Color.rgb(42, 51, 66) else Color.rgb(225, 229, 235)) }
     }
 
     private fun edit(hintText: String, multi: Boolean) = EditText(this).apply {
