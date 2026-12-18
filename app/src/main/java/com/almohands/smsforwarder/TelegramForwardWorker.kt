@@ -3,6 +3,7 @@ package com.almohands.smsforwarder
 import android.content.Context
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -26,22 +27,21 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
         }
 
         val accounts = prefs.getString("telegram_accounts", "").orEmpty()
-            .lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && it.contains("|") }
+            .lineSequence().map { it.trim() }.filter { it.isNotEmpty() && it.contains("|") }
             .mapNotNull { line ->
                 val parts = line.split("|", limit = 2)
                 val token = parts[0].trim()
                 val chatId = parts[1].trim()
                 if (token.isNotBlank() && chatId.isNotBlank()) token to chatId else null
             }.toList()
-
         if (accounts.isEmpty()) return Result.failure()
 
         val sender = inputData.getString("sender").orEmpty()
         val body = inputData.getString("body").orEmpty()
         val sim = inputData.getString("sim_label").orEmpty()
         val timestamp = inputData.getLong("timestamp", 0L)
+        val subscriptionId = inputData.getInt("subscription_id", -1)
+        val simSlot = inputData.getInt("sim_slot", -1)
         if (body.isBlank()) return Result.failure()
 
         val message = buildString {
@@ -56,7 +56,15 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
         var anyFailed = false
         for ((token, chatId) in accounts) {
             try {
-                if (!sendMessage(token, chatId, message)) anyFailed = true
+                val messageId = sendMessage(token, chatId, message)
+                if (messageId == null) {
+                    anyFailed = true
+                } else if (applicationContext.getSharedPreferences("forwarder", Context.MODE_PRIVATE)
+                        .getBoolean("reply_enabled", false)) {
+                    SmsReplyStore(applicationContext).save(
+                        token, chatId, messageId, sender, subscriptionId, simSlot, timestamp
+                    )
+                }
             } catch (_: Exception) {
                 anyFailed = true
             }
@@ -64,7 +72,7 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
         return if (anyFailed) Result.retry() else Result.success()
     }
 
-    private fun sendMessage(token: String, chatId: String, message: String): Boolean {
+    private fun sendMessage(token: String, chatId: String, message: String): Long? {
         val endpoint = "https://api.telegram.org/bot$token/sendMessage"
         val connection = URL(endpoint).openConnection() as HttpURLConnection
         return try {
@@ -75,7 +83,12 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
             connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
             val payload = "chat_id=${enc(chatId)}&text=${enc(message)}"
             connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-            connection.responseCode in 200..299
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: return null
+            val json = JSONObject(response)
+            if (!json.optBoolean("ok", false)) null else json.optJSONObject("result")?.optLong("message_id")
+                ?.takeIf { it > 0L }
         } finally {
             connection.disconnect()
         }
