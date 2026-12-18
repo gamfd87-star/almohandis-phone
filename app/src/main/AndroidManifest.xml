@@ -6,6 +6,7 @@
     <application
         android:allowBackup="false"
         android:label="المهندس فون – تحويل الرسائل"
+        android:icon="@drawable/logo"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true">

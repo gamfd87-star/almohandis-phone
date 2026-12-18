@@ -1,0 +1,9 @@
+name = "almohands-license-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "almohands-licenses"
+database_id = "4bcacc4b-c643-492a-9fa2-9efcf2861af3"

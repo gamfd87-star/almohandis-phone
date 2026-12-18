@@ -38,9 +38,12 @@ class SmsReceiver : BroadcastReceiver() {
             2 -> if (slot != 1) return
         }
 
-        val allowed = prefs.getString("allowed_senders", "").orEmpty()
-            .split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        if (allowed.isNotEmpty() && allowed.none { sender.contains(it) }) return
+        if (prefs.getBoolean("sender_filter_enabled", true)) {
+            val allowed = prefs.getString("allowed_senders", "781335553,778928872,الكريمي,AlKuraimi,جيب,Jeeb").orEmpty()
+                .split(',', '\n', ';').map { it.trim() }.filter { it.isNotEmpty() }
+            val normalizedSender = sender.trim()
+            if (allowed.isNotEmpty() && allowed.none { normalizedSender.contains(it, ignoreCase = true) }) return
+        }
 
         val keywords = prefs.getString("keywords", "").orEmpty()
             .split(",").map { it.trim() }.filter { it.isNotEmpty() }

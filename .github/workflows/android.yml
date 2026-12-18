@@ -1,10 +1,10 @@
-
 name: Build Android APK
+# Build and validate the license integration branch
 
 on:
   workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "redesign/pro-dashboard", "feature/whatsapp-local-bridge", "feature/license-system-cloudflare" ]
 
 permissions:
   contents: read
@@ -23,9 +23,44 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build debug APK
-        run: gradle assembleDebug
+        env:
+          LICENSE_API_BASE_URL: ${{ vars.LICENSE_API_BASE_URL }}
+        run: gradle assembleDebug -PLICENSE_API_BASE_URL="${LICENSE_API_BASE_URL:-https://almohandis-phone.netlify.app/license-api}"
 
       - uses: actions/upload-artifact@v4
         with:
           name: almohands-sms-forwarder-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+
+  validate-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Validate Cloudflare Worker bundle
+        working-directory: cloudflare-license
+        run: npx --yes wrangler@4 deploy --dry-run
+
+  deploy-worker:
+    if: github.ref == 'refs/heads/feature/license-system-cloudflare'
+    needs: validate-worker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Configure Worker admin key
+        working-directory: cloudflare-license
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+        run: |
+          printf '%s' "$ADMIN_API_KEY" | npx --yes wrangler@4 secret put ADMIN_API_KEY
+          npx --yes wrangler@4 deploy
