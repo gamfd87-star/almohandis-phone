@@ -499,7 +499,11 @@ class MainActivity : Activity() {
                 val license = LicenseApi.check(this@MainActivity)
                 runOnUiThread {
                     if (license.status == "expired") {
-                        prefs.edit().putBoolean("enabled", false).apply()
+                        prefs.edit()
+                            .putBoolean("enabled", false)
+                            .putBoolean("reply_enabled", false)
+                            .apply()
+                        WorkManager.getInstance(this@MainActivity).cancelUniqueWork("telegram-reply-polling")
                         showPage(0)
                         showActivationDialog()
                     } else if (license.status == "not_started" && prefs.getBoolean("enabled", false)) {
