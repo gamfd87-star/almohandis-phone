@@ -15,6 +15,10 @@ import android.view.ViewGroup
 import android.widget.*
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -38,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var senderInput: EditText
     private lateinit var keywordInput: EditText
     private lateinit var simSpinner: Spinner
+    private lateinit var replySwitch: Switch
 
     private val ar get() = language == "ar"
     private fun tr(a: String, e: String) = if (ar) a else e
@@ -57,6 +62,9 @@ class MainActivity : Activity() {
         buildShell()
         showPage(0)
         requestPermissionsIfNeeded()
+        if (prefs.getBoolean("reply_enabled", false) && ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
+            scheduleReplyPolling()
+        }
         refreshLicenseStatus()
     }
 
@@ -277,6 +285,7 @@ class MainActivity : Activity() {
             showActivationDialog()
         }, lp(top = 10))
         content.addView(hero, lp(bottom = 14))
+        content.addView(replyControlCard(), lp(bottom = 14))
 
         content.addView(sectionHeader(tr("نظرة عامة", "OVERVIEW"), tr("كل أدواتك في مكان واحد", "Your tools at a glance")), lp(bottom = 9))
         val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -289,6 +298,73 @@ class MainActivity : Activity() {
         content.addView(actionRow("▣", tr("إعدادات الشرائح", "SIM settings"), tr("اختيار SIM 1 أو SIM 2 أو كلتيهما", "Choose SIM 1, SIM 2 or both")) { showPage(2) }, lp(bottom = 8))
         content.addView(actionRow("≡", tr("سجل النشاط", "Activity history"), tr("عرض حالة عمليات التحويل", "Review forwarding activity")) { showPage(3) }, lp(bottom = 8))
         content.addView(brandFooter(), lp(top = 8, bottom = 12))
+    }
+
+    private fun replyControlCard(): View {
+        val panelCard = card()
+        panelCard.addView(label(tr("الرد العكسي من Telegram", "TELEGRAM REPLY TO SMS"), 11, orange, true))
+        panelCard.addView(label(tr("الرد على الرسالة الأصلية لإرسال SMS", "Reply to the original Telegram message to send an SMS"), 17, white, true), lp(top = 6))
+        panelCard.addView(label(
+            tr("عند الرد باستخدام Reply داخل Telegram، سيعيد التطبيق إرسال نصك إلى رقم المرسل الأصلي ومن الشريحة التي استقبلت الرسالة، متى كانت الشريحة ما زالت متاحة.",
+                "When you use Telegram Reply, the app sends your text to the original SMS sender using the SIM that received it, if that SIM is still available."),
+            12, muted, false
+        ), lp(top = 7))
+        replySwitch = Switch(this).apply {
+            text = tr("تفعيل الرد العكسي", "Enable reply-to-SMS")
+            textSize = 14f
+            setTextColor(white)
+            isChecked = prefs.getBoolean("reply_enabled", false)
+            thumbTintList = android.content.res.ColorStateList.valueOf(white)
+            trackTintList = android.content.res.ColorStateList.valueOf(orange)
+            setOnCheckedChangeListener { _, checked ->
+                if (checked) {
+                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+                        isChecked = false
+                        ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.SEND_SMS), 202)
+                        Toast.makeText(this@MainActivity, tr("يلزم السماح بإذن إرسال SMS لتفعيل الرد العكسي.", "SMS sending permission is required to enable replies."), Toast.LENGTH_LONG).show()
+                    } else {
+                        prefs.edit().putBoolean("reply_enabled", true).apply()
+                        scheduleReplyPolling()
+                    }
+                } else {
+                    prefs.edit().putBoolean("reply_enabled", false).apply()
+                    WorkManager.getInstance(this@MainActivity).cancelUniqueWork("telegram-reply-polling")
+                }
+            }
+        }
+        panelCard.addView(replySwitch, lp(top = 10))
+        panelCard.addView(label(
+            tr("ملاحظة: يفحص التطبيق ردود Telegram دورياً (قد يتأخر وصول الرد حتى نحو 15 دقيقة). يجب ألا يكون للبوت Webhook مفعّل، ولا تشغّل استقبال التحديثات للبوت نفسه على جهاز آخر. تأكد من أن Telegram لا يستخدم Webhook لهذا البوت.",
+                "Note: Telegram replies are checked periodically (delivery may take up to about 15 minutes). The bot must not have a webhook configured, and the same bot should not be polled by another device."),
+            11, muted, false
+        ), lp(top = 7))
+        return panelCard
+    }
+
+    private fun scheduleReplyPolling() {
+        val request = PeriodicWorkRequestBuilder<TelegramReplyWorker>(15, TimeUnit.MINUTES).build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "telegram-reply-polling", ExistingPeriodicWorkPolicy.UPDATE, request
+        )
+        WorkManager.getInstance(this).enqueue(
+            androidx.work.OneTimeWorkRequestBuilder<TelegramReplyWorker>().build()
+        )
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 202) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                prefs.edit().putBoolean("reply_enabled", true).apply()
+                scheduleReplyPolling()
+                Toast.makeText(this, tr("تم السماح. الرد العكسي مفعّل.", "Permission granted. Reply-to-SMS is enabled."), Toast.LENGTH_LONG).show()
+            } else {
+                prefs.edit().putBoolean("reply_enabled", false).apply()
+                Toast.makeText(this, tr("لم يتم منح إذن إرسال SMS؛ بقي الرد العكسي متوقفاً.", "SMS permission was denied; reply-to-SMS remains disabled."), Toast.LENGTH_LONG).show()
+            }
+            if (page == 0) showPage(0)
+        }
     }
 
     private fun destinationsPage() {
