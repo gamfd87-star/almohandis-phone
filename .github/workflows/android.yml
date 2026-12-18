@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
   push:
     branches: [ "main", "redesign/pro-dashboard", "feature/whatsapp-local-bridge", "feature/license-system-cloudflare", "feature/telegram-reply-to-sms", "feature/three-day-device-trial" ]
+  pull_request:
+    branches: [ "feature/telegram-reply-to-sms" ]
 
 permissions:
   contents: read
