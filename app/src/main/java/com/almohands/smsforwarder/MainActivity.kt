@@ -303,10 +303,10 @@ class MainActivity : Activity() {
     private fun replyControlCard(): View {
         val panelCard = card()
         panelCard.addView(label(tr("الرد العكسي من Telegram", "TELEGRAM REPLY TO SMS"), 11, orange, true))
-        panelCard.addView(label(tr("الرد على الرسالة الأصلية لإرسال SMS", "Reply to the original Telegram message to send an SMS"), 17, white, true), lp(top = 6))
+        panelCard.addView(label(tr("اختر رقم الرسالة ثم أرسل نص الرد إلى صاحبها", "Choose a message number, then send your reply text"), 17, white, true), lp(top = 6))
         panelCard.addView(label(
-            tr("عند الرد باستخدام Reply داخل Telegram، سيعيد التطبيق إرسال نصك إلى رقم المرسل الأصلي ومن الشريحة التي استقبلت الرسالة، متى كانت الشريحة ما زالت متاحة.",
-                "When you use Telegram Reply, the app sends your text to the original SMS sender using the SIM that received it, if that SIM is still available."),
+            tr("ستظهر لكل رسالة خانة رقم للرد. أرسل الرقم وحده أولاً مثل 1، ثم أرسل نص الرد في رسالة تالية. ويمكنك أيضاً إرسال الرقم ونص الرد معاً: 1 تم استلام طلبك. سيُرسل الرد من نفس الشريحة الأصلية.",
+                "Each forwarded SMS gets a reply number. Send the number alone (for example 1), then send the reply text in your next message. Or send both together: 1 Your request was received. The reply uses the original SIM."),
             12, muted, false
         ), lp(top = 7))
         replySwitch = Switch(this).apply {
@@ -334,7 +334,7 @@ class MainActivity : Activity() {
         }
         panelCard.addView(replySwitch, lp(top = 10))
         panelCard.addView(label(
-            tr("ملاحظة: يفحص التطبيق ردود Telegram دورياً (قد يتأخر وصول الرد حتى نحو 15 دقيقة). يجب ألا يكون للبوت Webhook مفعّل، ولا تشغّل استقبال التحديثات للبوت نفسه على جهاز آخر. تأكد من أن Telegram لا يستخدم Webhook لهذا البوت.",
+            tr("ملاحظة: يفحص التطبيق ردود Telegram دورياً (قد يتأخر وصول الرد حتى نحو 15 دقيقة). يجب ألا يكون للبوت Webhook مفعّل، ولا تشغّل استقبال التحديثات للبوت نفسه على جهاز آخر.",
                 "Note: Telegram replies are checked periodically (delivery may take up to about 15 minutes). The bot must not have a webhook configured, and the same bot should not be polled by another device."),
             11, muted, false
         ), lp(top = 7))

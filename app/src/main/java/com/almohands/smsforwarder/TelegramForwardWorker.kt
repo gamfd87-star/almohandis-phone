@@ -15,23 +15,16 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
     override fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences("forwarder", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("enabled", false)) return Result.failure()
-
-        val license = try {
-            LicenseApi.check(applicationContext)
-        } catch (_: Exception) {
-            return Result.retry()
-        }
+        val license = try { LicenseApi.check(applicationContext) } catch (_: Exception) { return Result.retry() }
         if (license.status != "trial" && license.status != "licensed") {
             prefs.edit().putBoolean("enabled", false).apply()
             return Result.failure()
         }
-
-        val accounts = prefs.getString("telegram_accounts", "").orEmpty()
-            .lineSequence().map { it.trim() }.filter { it.isNotEmpty() && it.contains("|") }
+        val accounts = prefs.getString("telegram_accounts", "").orEmpty().lineSequence()
+            .map { it.trim() }.filter { it.isNotEmpty() && it.contains("|") }
             .mapNotNull { line ->
                 val parts = line.split("|", limit = 2)
-                val token = parts[0].trim()
-                val chatId = parts[1].trim()
+                val token = parts[0].trim(); val chatId = parts[1].trim()
                 if (token.isNotBlank() && chatId.isNotBlank()) token to chatId else null
             }.toList()
         if (accounts.isEmpty()) return Result.failure()
@@ -44,41 +37,36 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
         val simSlot = inputData.getInt("sim_slot", -1)
         if (body.isBlank()) return Result.failure()
 
-        val message = buildString {
-            append("📩 رسالة SMS جديدة\n")
-            append("📱 الشريحة: ").append(sim).append("\n")
-            append("👤 المرسل: ").append(sender).append("\n")
-            val readableTime = SimpleDateFormat("yyyy-MM-dd  hh:mm a", Locale.getDefault()).format(Date(timestamp))
-            append("🕒 الوقت: ").append(readableTime).append("\n\n")
-            append(body)
-        }
-
+        val store = SmsReplyStore(applicationContext)
+        val replyEnabled = prefs.getBoolean("reply_enabled", false)
         var anyFailed = false
         for ((token, chatId) in accounts) {
             try {
-                val messageId = sendMessage(token, chatId, message)
-                if (messageId == null) {
-                    anyFailed = true
-                } else if (applicationContext.getSharedPreferences("forwarder", Context.MODE_PRIVATE)
-                        .getBoolean("reply_enabled", false)) {
-                    SmsReplyStore(applicationContext).save(
-                        token, chatId, messageId, sender, subscriptionId, simSlot, timestamp
-                    )
+                val replyNumber = if (replyEnabled) store.nextNumber(token, chatId) else null
+                val message = buildString {
+                    append("📩 رسالة SMS جديدة\n")
+                    append("📱 الشريحة: ").append(sim).append("\n")
+                    append("👤 المرسل: ").append(sender).append("\n")
+                    val readableTime = SimpleDateFormat("yyyy-MM-dd  hh:mm a", Locale.getDefault()).format(Date(timestamp))
+                    append("🕒 الوقت: ").append(readableTime).append("\n")
+                    if (replyNumber != null) append("🔢 رقم الرسالة للرد: ").append(replyNumber).append("\n")
+                    append("\n").append(body)
                 }
-            } catch (_: Exception) {
-                anyFailed = true
-            }
+                val messageId = sendMessage(token, chatId, message)
+                if (messageId == null) anyFailed = true
+                else if (replyNumber != null) {
+                    store.saveNumber(token, chatId, replyNumber, sender, subscriptionId, simSlot, timestamp)
+                    store.save(token, chatId, messageId, sender, subscriptionId, simSlot, timestamp)
+                }
+            } catch (_: Exception) { anyFailed = true }
         }
         return if (anyFailed) Result.retry() else Result.success()
     }
 
     private fun sendMessage(token: String, chatId: String, message: String): Long? {
-        val endpoint = "https://api.telegram.org/bot$token/sendMessage"
-        val connection = URL(endpoint).openConnection() as HttpURLConnection
+        val connection = URL("https://api.telegram.org/bot$token/sendMessage").openConnection() as HttpURLConnection
         return try {
-            connection.requestMethod = "POST"
-            connection.connectTimeout = 15000
-            connection.readTimeout = 15000
+            connection.requestMethod = "POST"; connection.connectTimeout = 15000; connection.readTimeout = 15000
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
             val payload = "chat_id=${enc(chatId)}&text=${enc(message)}"
@@ -87,11 +75,8 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: return null
             val json = JSONObject(response)
-            if (!json.optBoolean("ok", false)) null else json.optJSONObject("result")?.optLong("message_id")
-                ?.takeIf { it > 0L }
-        } finally {
-            connection.disconnect()
-        }
+            if (!json.optBoolean("ok", false)) null else json.optJSONObject("result")?.optLong("message_id")?.takeIf { it > 0L }
+        } finally { connection.disconnect() }
     }
 
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
