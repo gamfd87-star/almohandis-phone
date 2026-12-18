@@ -306,7 +306,7 @@ class MainActivity : Activity() {
         }
         panelCard.addView(replySwitch, lp(top = 10))
         panelCard.addView(label(tr("يستمع التطبيق إلى Telegram باتصال مستمر ويستقبل الرد عادةً خلال ثوانٍ. يستمر بعد إغلاق الواجهة وقفل الشاشة، ويعود بعد إعادة تشغيل الهاتف. يلزم استثناء التطبيق من توفير البطارية. الهاتف المطفأ لا يستطيع تشغيل التطبيقات.",
-            "The app keeps a continuous Telegram connection and usually receives replies within seconds. It continues after closing the app or locking the screen and restarts after reboot. Exempt it from battery optimization. No app can run while the phone is powered off."), 11, muted, false), lp(top = 8))
+            "The app keeps a continuous Telegram connection and usually receives replies within seconds. It continues after closing the app or locking the screen and restarts after reboot. Exempt it from battery optimization. The bot must not have a webhook or be polled by another device. No app can run while the phone is powered off."), 11, muted, false), lp(top = 8))
         val error = prefs.getString("reply_last_error", null)
         if (!error.isNullOrBlank()) panelCard.addView(label(tr("آخر تنبيه: ", "Last notice: ") + error, 11, orange, false), lp(top = 8))
         panelCard.addView(secondaryButton(tr("إعدادات منع إيقاف التطبيق", "Background reliability settings")) { requestBatteryExemption() }, lp(top = 10))
