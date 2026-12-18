@@ -163,6 +163,7 @@ class MainActivity : Activity() {
             Pair("⚙", tr("المزيد", "More"))
         )
         navs.forEachIndexed { index, item ->
+            val selected = index == page
             val tab = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -170,7 +171,6 @@ class MainActivity : Activity() {
                 if (selected) background = rounded(panel2, 14)
                 setOnClickListener { showPage(index) }
             }
-            val selected = index == page
             tab.addView(label(item.first, 21, if (selected) orange else muted, true).apply { gravity = Gravity.CENTER })
             tab.addView(label(item.second, 10, if (selected) orange else muted, selected).apply { gravity = Gravity.CENTER }, lp(top = 2))
             nav.addView(tab, LinearLayout.LayoutParams(0, -2, 1f))
