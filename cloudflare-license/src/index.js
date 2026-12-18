@@ -5,7 +5,7 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 const fail = (message, status = 400) => json({ ok: false, message }, status);
 const nowIso = () => new Date().toISOString();
 const DAY_MS = 86400000;
-const TRIAL_MS = 0;
+const TRIAL_MS = 3 * DAY_MS;
 const validDevice = (value) => typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value);
 
 async function sha256(value) {
