@@ -63,7 +63,7 @@ class MainActivity : Activity() {
         showPage(0)
         requestPermissionsIfNeeded()
         if (prefs.getBoolean("reply_enabled", false) && ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
-            scheduleReplyPolling()
+            startReplyService()
         }
         refreshLicenseStatus()
     }
@@ -218,40 +218,26 @@ class MainActivity : Activity() {
 
     private fun homePage() {
         val active = prefs.getBoolean("enabled", false)
+        val repliesActive = prefs.getBoolean("reply_enabled", false)
         val hero = card(true)
-        hero.addView(rowOf(
-            label(tr("حالة الخدمة", "SERVICE STATUS"), 11, muted, true),
-            label(if (active) tr("● نشط", "● ACTIVE") else tr("● متوقف", "● PAUSED"), 12,
-                if (active) Color.rgb(92, 214, 145) else orange, true)
-        ))
-        hero.addView(label(tr("مرحباً بك في", "WELCOME TO"), 11, muted, true), lp(top = 18))
-        hero.addView(label(tr("المهندس فون", "ALMOHANDS PHONE"), 25, white, true), lp(top = 2))
-        hero.addView(label(tr("منصة ذكية لإدارة وتحويل رسائلك النصية إلى Telegram بأمان ومن هاتفك مباشرة.", "A smart platform to manage and forward SMS messages to Telegram directly from your phone."), 13, muted, false), lp(top = 7, bottom = 14))
+        hero.addView(rowOf(label("ALMOHANDS  /  SMART MESSAGING", 10, orange, true),
+            label(if (active) tr("● الخدمة نشطة", "● SERVICE ON") else tr("● الخدمة متوقفة", "● SERVICE OFF"), 11, if (active) Color.rgb(92, 214, 145) else orange, true)))
+        hero.addView(label(tr("مرحباً بك في", "WELCOME TO"), 12, muted, true), lp(top = 20))
+        hero.addView(label(tr("المهندس فون", "ALMOHANDS PHONE"), 29, white, true), lp(top = 2))
+        hero.addView(label(tr("مركزك الذكي لإدارة الرسائل النصية وتحويلها إلى Telegram بكل سهولة.", "Your smart center for managing SMS and forwarding them to Telegram."), 13, muted, false), lp(top = 7, bottom = 16))
         masterSwitch = Switch(this).apply {
-            text = tr("تفعيل التحويل التلقائي", "Enable automatic forwarding")
-            textSize = 14f
-            setTextColor(white)
-            isChecked = active
-            thumbTintList = android.content.res.ColorStateList.valueOf(white)
-            trackTintList = android.content.res.ColorStateList.valueOf(orange)
+            text = tr("تشغيل تحويل الرسائل تلقائياً", "Enable automatic SMS forwarding")
+            textSize = 14f; setTextColor(white); isChecked = active
+            thumbTintList = android.content.res.ColorStateList.valueOf(white); trackTintList = android.content.res.ColorStateList.valueOf(orange)
             setOnCheckedChangeListener { _, checked ->
-                if (!checked) {
-                    prefs.edit().putBoolean("enabled", false).apply()
-                    showPage(0)
-                    return@setOnCheckedChangeListener
-                }
+                if (!checked) { prefs.edit().putBoolean("enabled", false).apply(); showPage(0); return@setOnCheckedChangeListener }
                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECEIVE_SMS) != PackageManager.PERMISSION_GRANTED) {
-                    isChecked = false
-                    requestPermissionsIfNeeded()
-                    Toast.makeText(this@MainActivity, tr("اسمح للتطبيق باستقبال الرسائل أولاً؛ لن يبدأ التحويل قبل التفعيل.", "Allow SMS permission first; forwarding cannot start before activation."), Toast.LENGTH_LONG).show()
+                    isChecked = false; requestPermissionsIfNeeded()
+                    Toast.makeText(this@MainActivity, tr("اسمح للتطبيق باستقبال الرسائل أولاً.", "Allow SMS permission first."), Toast.LENGTH_LONG).show()
                     return@setOnCheckedChangeListener
                 }
                 val has = prefs.getString("telegram_accounts", "").orEmpty().lineSequence().any { it.contains("|") }
-                if (!has) {
-                    isChecked = false
-                    Toast.makeText(this@MainActivity, tr("أضف وجهة Telegram أولاً", "Add a Telegram destination first"), Toast.LENGTH_LONG).show()
-                    return@setOnCheckedChangeListener
-                }
+                if (!has) { isChecked = false; Toast.makeText(this@MainActivity, tr("أضف وجهة Telegram أولاً", "Add a Telegram destination first"), Toast.LENGTH_LONG).show(); return@setOnCheckedChangeListener }
                 isEnabled = false
                 Thread {
                     try {
@@ -262,17 +248,15 @@ class MainActivity : Activity() {
                                 prefs.edit().putBoolean("enabled", true).apply()
                                 Toast.makeText(this@MainActivity, tr("تم تشغيل خدمة التحويل", "Forwarding service started"), Toast.LENGTH_SHORT).show()
                             } else {
-                                prefs.edit().putBoolean("enabled", false).apply()
-                                masterSwitch.isChecked = false
-                                Toast.makeText(this@MainActivity, tr("التفعيل مطلوب؛ أدخل رمز الاشتراك للمتابعة", "Activation required; enter your subscription code to continue"), Toast.LENGTH_LONG).show()
+                                prefs.edit().putBoolean("enabled", false).apply(); masterSwitch.isChecked = false
+                                Toast.makeText(this@MainActivity, tr("التفعيل مطلوب؛ أدخل رمز الاشتراك للمتابعة", "Activation required; enter your subscription code"), Toast.LENGTH_LONG).show()
                                 showActivationDialog()
                             }
                             showPage(0)
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
-                            masterSwitch.isEnabled = true
-                            masterSwitch.isChecked = false
+                            masterSwitch.isEnabled = true; masterSwitch.isChecked = false
                             prefs.edit().putBoolean("enabled", false).apply()
                             Toast.makeText(this@MainActivity, error.message ?: tr("تعذر الاتصال بخادم التراخيص", "Could not reach the license server"), Toast.LENGTH_LONG).show()
                         }
@@ -281,74 +265,77 @@ class MainActivity : Activity() {
             }
         }
         hero.addView(masterSwitch)
-        hero.addView(secondaryButton(tr("تفعيل الاشتراك / إدخال رمز", "Activate subscription / Enter code")) {
-            showActivationDialog()
-        }, lp(top = 10))
+        hero.addView(primaryButton(tr("إدارة الاشتراك ورمز التفعيل", "Manage subscription and activation")) { showActivationDialog() }, lp(top = 12))
         content.addView(hero, lp(bottom = 14))
+        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        stats.addView(metricCard("01", tr("وجهات Telegram", "Telegram destinations"), destinationCount().toString() + tr(" محفوظة", " saved")), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+        stats.addView(metricCard("02", tr("الرد العكسي", "SMS replies"), if (repliesActive) tr("استماع مستمر", "Live listening") else tr("متوقف", "Paused")), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
+        content.addView(stats, lp(bottom = 14))
         content.addView(replyControlCard(), lp(bottom = 14))
-
-        content.addView(sectionHeader(tr("نظرة عامة", "OVERVIEW"), tr("كل أدواتك في مكان واحد", "Your tools at a glance")), lp(bottom = 9))
-        val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        metrics.addView(metricCard("01", tr("الشريحة", "SIM cards"), tr("إعداد المصدر", "Source setup")), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
-        metrics.addView(metricCard("02", tr("Telegram", "Telegram"), tr(destinationCount().toString() + " وجهة محفوظة", destinationCount().toString() + " saved")), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
-        content.addView(metrics, lp(bottom = 14))
-
-        content.addView(sectionHeader(tr("الوصول السريع", "QUICK ACCESS"), tr("إدارة مكونات الخدمة", "Manage service components")), lp(bottom = 9))
-        content.addView(actionRow("◎", tr("إدارة وجهات Telegram", "Manage Telegram destinations"), tr("إضافة البوتات ومعرّفات المحادثة", "Add bots and chat IDs")) { showPage(1) }, lp(bottom = 8))
-        content.addView(actionRow("▣", tr("إعدادات الشرائح", "SIM settings"), tr("اختيار SIM 1 أو SIM 2 أو كلتيهما", "Choose SIM 1, SIM 2 or both")) { showPage(2) }, lp(bottom = 8))
-        content.addView(actionRow("≡", tr("سجل النشاط", "Activity history"), tr("عرض حالة عمليات التحويل", "Review forwarding activity")) { showPage(3) }, lp(bottom = 8))
+        content.addView(sectionHeader(tr("إدارة التطبيق", "APP MANAGEMENT"), tr("كل الإعدادات في مكان واحد", "Everything in one place")), lp(bottom = 10))
+        content.addView(actionRow("◎", tr("وجهات Telegram", "Telegram destinations"), tr("إضافة البوتات ومعرّفات المحادثة", "Manage bots and chat IDs")) { showPage(1) }, lp(bottom = 8))
+        content.addView(actionRow("▣", tr("مصادر الرسائل والشرائح", "SMS sources and SIMs"), tr("تحديد الشريحة والمرسلين المسموحين", "Choose SIMs and allowed senders")) { showPage(2) }, lp(bottom = 8))
+        content.addView(actionRow("≡", tr("سجل النشاط", "Activity history"), tr("متابعة إعدادات الخدمة", "Review service status")) { showPage(3) }, lp(bottom = 8))
         content.addView(brandFooter(), lp(top = 8, bottom = 12))
     }
 
     private fun replyControlCard(): View {
         val panelCard = card()
-        panelCard.addView(label(tr("الرد العكسي من Telegram", "TELEGRAM REPLY TO SMS"), 11, orange, true))
-        panelCard.addView(label(tr("اختر رقم الرسالة ثم أرسل نص الرد إلى صاحبها", "Choose a message number, then send your reply text"), 17, white, true), lp(top = 6))
-        panelCard.addView(label(
-            tr("ستظهر لكل رسالة خانة رقم للرد. أرسل الرقم وحده أولاً مثل 1، ثم أرسل نص الرد في رسالة تالية. ويمكنك أيضاً إرسال الرقم ونص الرد معاً: 1 تم استلام طلبك. سيُرسل الرد من نفس الشريحة الأصلية.",
-                "Each forwarded SMS gets a reply number. Send the number alone (for example 1), then send the reply text in your next message. Or send both together: 1 Your request was received. The reply uses the original SIM."),
-            12, muted, false
-        ), lp(top = 7))
+        panelCard.addView(rowOf(label(tr("الرد العكسي من Telegram", "TELEGRAM TO SMS REPLIES"), 11, orange, true),
+            label(if (prefs.getBoolean("reply_enabled", false)) tr("● يعمل", "● ON") else tr("○ متوقف", "○ OFF"), 11, if (prefs.getBoolean("reply_enabled", false)) Color.rgb(92, 214, 145) else muted, true)))
+        panelCard.addView(label(tr("رد على رسائل العملاء من Telegram", "Reply to customer SMS from Telegram"), 18, white, true), lp(top = 9))
+        panelCard.addView(label(tr("اكتب رقم الرسالة مثل 1 ثم أرسل نص الرد، أو أرسلهما معاً: 1 تم استلام طلبك. سيستخدم التطبيق الشريحة الأصلية نفسها.",
+            "Send the message number (for example 1), then your reply text, or combine them: 1 Your request was received. The original SIM is used."), 12, muted, false), lp(top = 6))
         replySwitch = Switch(this).apply {
-            text = tr("تفعيل الرد العكسي", "Enable reply-to-SMS")
-            textSize = 14f
-            setTextColor(white)
-            isChecked = prefs.getBoolean("reply_enabled", false)
-            thumbTintList = android.content.res.ColorStateList.valueOf(white)
-            trackTintList = android.content.res.ColorStateList.valueOf(orange)
+            text = tr("تشغيل الاستماع المستمر للردود", "Keep Telegram reply listening on")
+            textSize = 14f; setTextColor(white); isChecked = prefs.getBoolean("reply_enabled", false)
+            thumbTintList = android.content.res.ColorStateList.valueOf(white); trackTintList = android.content.res.ColorStateList.valueOf(orange)
             setOnCheckedChangeListener { _, checked ->
                 if (checked) {
                     if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
-                        isChecked = false
-                        ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.SEND_SMS), 202)
-                        Toast.makeText(this@MainActivity, tr("يلزم السماح بإذن إرسال SMS لتفعيل الرد العكسي.", "SMS sending permission is required to enable replies."), Toast.LENGTH_LONG).show()
-                    } else {
-                        prefs.edit().putBoolean("reply_enabled", true).apply()
-                        scheduleReplyPolling()
-                    }
-                } else {
-                    prefs.edit().putBoolean("reply_enabled", false).apply()
-                    WorkManager.getInstance(this@MainActivity).cancelUniqueWork("telegram-reply-polling")
-                }
+                        isChecked = false; ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.SEND_SMS), 202)
+                        Toast.makeText(this@MainActivity, tr("يلزم السماح بإذن إرسال SMS.", "SMS sending permission is required."), Toast.LENGTH_LONG).show()
+                    } else { prefs.edit().putBoolean("reply_enabled", true).apply(); startReplyService() }
+                } else { prefs.edit().putBoolean("reply_enabled", false).remove("reply_last_error").apply(); stopReplyService() }
             }
         }
         panelCard.addView(replySwitch, lp(top = 10))
-        panelCard.addView(label(
-            tr("ملاحظة: يفحص التطبيق ردود Telegram دورياً (قد يتأخر وصول الرد حتى نحو 15 دقيقة). يجب ألا يكون للبوت Webhook مفعّل، ولا تشغّل استقبال التحديثات للبوت نفسه على جهاز آخر.",
-                "Note: Telegram replies are checked periodically (delivery may take up to about 15 minutes). The bot must not have a webhook configured, and the same bot should not be polled by another device."),
-            11, muted, false
-        ), lp(top = 7))
+        panelCard.addView(label(tr("يستمع التطبيق إلى Telegram باتصال مستمر ويستقبل الرد عادةً خلال ثوانٍ. يستمر بعد إغلاق الواجهة وقفل الشاشة، ويعود بعد إعادة تشغيل الهاتف. يلزم استثناء التطبيق من توفير البطارية. الهاتف المطفأ لا يستطيع تشغيل التطبيقات.",
+            "The app keeps a continuous Telegram connection and usually receives replies within seconds. It continues after closing the app or locking the screen and restarts after reboot. Exempt it from battery optimization. No app can run while the phone is powered off."), 11, muted, false), lp(top = 8))
+        val error = prefs.getString("reply_last_error", null)
+        if (!error.isNullOrBlank()) panelCard.addView(label(tr("آخر تنبيه: ", "Last notice: ") + error, 11, orange, false), lp(top = 8))
+        panelCard.addView(secondaryButton(tr("إعدادات منع إيقاف التطبيق", "Background reliability settings")) { requestBatteryExemption() }, lp(top = 10))
         return panelCard
     }
 
-    private fun scheduleReplyPolling() {
-        val request = PeriodicWorkRequestBuilder<TelegramReplyWorker>(15, TimeUnit.MINUTES).build()
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            "telegram-reply-polling", ExistingPeriodicWorkPolicy.UPDATE, request
-        )
-        WorkManager.getInstance(this).enqueue(
-            androidx.work.OneTimeWorkRequestBuilder<TelegramReplyWorker>().build()
-        )
+    private fun startReplyService() {
+        if (!prefs.getBoolean("reply_enabled", false)) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) return
+        val hasDestinations = prefs.getString("telegram_accounts", "").orEmpty().lineSequence().any { it.contains("|") }
+        if (!hasDestinations) { Toast.makeText(this, tr("أضف وجهة Telegram أولاً", "Add a Telegram destination first"), Toast.LENGTH_LONG).show(); return }
+        val intent = android.content.Intent(this, TelegramReplyService::class.java)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) ContextCompat.startForegroundService(this, intent) else startService(intent)
+            prefs.edit().remove("reply_last_error").apply()
+        } catch (error: Exception) {
+            Toast.makeText(this, error.message ?: tr("تعذر تشغيل خدمة الردود بالخلفية", "Could not start the background reply service"), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun stopReplyService() {
+        stopService(android.content.Intent(this, TelegramReplyService::class.java))
+    }
+
+    private fun requestBatteryExemption() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            if (!power.isIgnoringBatteryOptimizations(packageName)) {
+                try {
+                    val intent = android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply { data = android.net.Uri.parse("package:$packageName") }
+                    startActivity(intent)
+                } catch (_: Exception) { startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            } else Toast.makeText(this, tr("استثناء توفير البطارية مفعّل بالفعل", "Battery optimization is already disabled"), Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -357,8 +344,8 @@ class MainActivity : Activity() {
             val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
             if (granted) {
                 prefs.edit().putBoolean("reply_enabled", true).apply()
-                scheduleReplyPolling()
-                Toast.makeText(this, tr("تم السماح. الرد العكسي مفعّل.", "Permission granted. Reply-to-SMS is enabled."), Toast.LENGTH_LONG).show()
+                startReplyService()
+                Toast.makeText(this, tr("تم السماح. الاستماع المستمر للردود مفعّل.", "Permission granted. Continuous reply listening is enabled."), Toast.LENGTH_LONG).show()
             } else {
                 prefs.edit().putBoolean("reply_enabled", false).apply()
                 Toast.makeText(this, tr("لم يتم منح إذن إرسال SMS؛ بقي الرد العكسي متوقفاً.", "SMS permission was denied; reply-to-SMS remains disabled."), Toast.LENGTH_LONG).show()
