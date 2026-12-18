@@ -7,6 +7,7 @@ import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
 import androidx.core.content.ContextCompat
 import androidx.work.Worker
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -21,7 +22,14 @@ class TelegramReplyWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, 
             != PackageManager.PERMISSION_GRANTED) return Result.failure()
 
         val license = try { LicenseApi.check(applicationContext) } catch (_: Exception) { return Result.retry() }
-        if (license.status != "trial" && license.status != "licensed") return Result.failure()
+        if (license.status != "trial" && license.status != "licensed") {
+            prefs.edit()
+                .putBoolean("enabled", false)
+                .putBoolean("reply_enabled", false)
+                .apply()
+            WorkManager.getInstance(applicationContext).cancelUniqueWork("telegram-reply-polling")
+            return Result.failure()
+        }
 
         val tokens = prefs.getString("telegram_accounts", "").orEmpty().lineSequence()
             .mapNotNull { line ->

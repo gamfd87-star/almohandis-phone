@@ -16,8 +16,8 @@ android {
         applicationId = "com.almohands.smsforwarder"
         minSdk = 23
         targetSdk = 28
-        versionCode = 4
-        versionName = "0.1.1"
+        versionCode = 5
+        versionName = "0.2.0-trial"
         buildConfigField("String", "LICENSE_API_BASE_URL", "\"${licenseApiBaseUrl}\"")
     }
 

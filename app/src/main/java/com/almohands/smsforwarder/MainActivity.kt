@@ -65,6 +65,10 @@ class MainActivity : Activity() {
         if (prefs.getBoolean("reply_enabled", false) && ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
             scheduleReplyPolling()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
         refreshLicenseStatus()
     }
 
@@ -495,11 +499,13 @@ class MainActivity : Activity() {
                 val license = LicenseApi.check(this@MainActivity)
                 runOnUiThread {
                     if (license.status == "expired") {
-                        prefs.edit().putBoolean("enabled", false).apply()
-                        if (page == 0) {
-                            showPage(0)
-                            showActivationDialog()
-                        }
+                        prefs.edit()
+                            .putBoolean("enabled", false)
+                            .putBoolean("reply_enabled", false)
+                            .apply()
+                        WorkManager.getInstance(this@MainActivity).cancelUniqueWork("telegram-reply-polling")
+                        showPage(0)
+                        showActivationDialog()
                     } else if (license.status == "not_started" && prefs.getBoolean("enabled", false)) {
                         prefs.edit().putBoolean("enabled", false).apply()
                         if (page == 0) showPage(0)
@@ -519,8 +525,11 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle(tr("تفعيل اشتراك المهندس فون", "Activate Almohands subscription"))
-            .setMessage(tr("لم يتم تفعيل اشتراكك. للتواصل: 778928872", "Your free trial has ended or your subscription is inactive. Contact: 778928872"))
+            .setTitle(tr("انتهت الفترة التجريبية", "Free trial ended"))
+            .setMessage(tr(
+                "انتهت الفترة التجريبية المجانية لمدة 3 أيام. للتفعيل، يرجى التواصل مع الإدارة على الرقم 778928872.",
+                "Your 3-day free trial has ended. Contact administration at 778928872 to activate."
+            ))
             .setView(input)
             .setNegativeButton(tr("إغلاق", "Close"), null)
             .setPositiveButton(tr("تفعيل", "Activate"), null)
