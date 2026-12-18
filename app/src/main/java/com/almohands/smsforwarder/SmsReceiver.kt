@@ -54,6 +54,8 @@ class SmsReceiver : BroadcastReceiver() {
             .putString("body", body)
             .putString("sim_label", simLabel)
             .putLong("timestamp", timestamp)
+            .putInt("subscription_id", subId)
+            .putInt("sim_slot", slot)
             .build()
         val request = OneTimeWorkRequestBuilder<TelegramForwardWorker>().setInputData(data).build()
         WorkManager.getInstance(context).enqueue(request)
