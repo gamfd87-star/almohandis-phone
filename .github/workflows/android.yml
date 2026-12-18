@@ -4,7 +4,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "redesign/pro-dashboard", "feature/whatsapp-local-bridge", "feature/license-system-cloudflare", "feature/telegram-reply-to-sms" ]
+    branches: [ "main", "redesign/pro-dashboard", "feature/whatsapp-local-bridge", "feature/license-system-cloudflare", "feature/telegram-reply-to-sms", "feature/three-day-device-trial" ]
 
 permissions:
   contents: read
@@ -46,7 +46,7 @@ jobs:
         run: npx --yes wrangler@4 deploy --dry-run
 
   deploy-worker:
-    if: github.ref == 'refs/heads/feature/license-system-cloudflare'
+    if: github.ref == 'refs/heads/feature/license-system-cloudflare' || github.ref == 'refs/heads/feature/three-day-device-trial'
     needs: validate-worker
     runs-on: ubuntu-latest
     steps:
@@ -55,6 +55,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+
+      - name: Apply Cloudflare D1 schema
+        working-directory: cloudflare-license
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4 d1 execute almohands-licenses --remote --file=./schema.sql
 
       - name: Configure Worker admin key
         working-directory: cloudflare-license
