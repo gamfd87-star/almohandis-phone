@@ -73,20 +73,8 @@ class TelegramReplyService : Service() {
 
     private fun botLoop(token: String) {
         val store = SmsReplyStore(this)
-        var lastLicenseCheck = 0L
         while (running.get() && prefs.getBoolean("reply_enabled", false)) {
             try {
-                if (System.currentTimeMillis() - lastLicenseCheck > 10 * 60 * 1000L) {
-                    val license = LicenseApi.check(this)
-                    if (license.status != "trial" && license.status != "licensed") {
-                        prefs.edit().putBoolean("reply_enabled", false)
-                            .putString("reply_last_error", "انتهت صلاحية التفعيل").apply()
-                        running.set(false)
-                        stopSelf()
-                        break
-                    }
-                    lastLicenseCheck = System.currentTimeMillis()
-                }
                 if (!pollBot(token, store)) {
                     Thread.sleep(5000)
                 } else {
@@ -140,11 +128,19 @@ class TelegramReplyService : Service() {
                     if (command != null) {
                         val number = command.groupValues[1].toIntOrNull()
                         val target = number?.let { store.findByNumber(token, chatId, it) }
-                        if (target != null) {
+                        if (target == null) {
+                            notifyChat(token, chatId, "⚠️ رقم الرسالة غير صحيح أو انتهت مدة الاحتفاظ بها. تحقق من الرقم وحاول مجدداً.")
+                        } else {
                             val replyText = command.groupValues.getOrNull(2).orEmpty().trim()
-                            if (replyText.isBlank()) store.setPending(token, chatId, number!!)
-                            else {
-                                if (!sendSms(target.subscriptionId, target.sender, replyText)) return false
+                            if (replyText.isBlank()) {
+                                if (store.replyStatus(token, chatId, "n:$number") == 2) {
+                                    notifyChat(token, chatId, "⛔ تم الرد على هذه الرسالة مسبقاً، لا يمكن إرسال رد آخر عليها.")
+                                } else {
+                                    store.setPending(token, chatId, number!!)
+                                    notifyChat(token, chatId, "✍️ أرسل نص الرد الآن للرسالة رقم $number.")
+                                }
+                            } else {
+                                sendReply(token, chatId, store, "n:$number", number.toString(), target, replyText)
                                 store.clearPending(token, chatId)
                             }
                         }
@@ -152,14 +148,24 @@ class TelegramReplyService : Service() {
                         val pending = store.getPending(token, chatId)
                         if (pending != null) {
                             val target = store.findByNumber(token, chatId, pending)
-                            if (target != null && !sendSms(target.subscriptionId, target.sender, text)) return false
+                            if (target == null) {
+                                notifyChat(token, chatId, "⚠️ رقم الرسالة غير صحيح أو لم تعد متاحة للرد.")
+                            } else {
+                                sendReply(token, chatId, store, "n:$pending", pending.toString(), target, text)
+                            }
                             store.clearPending(token, chatId)
                         } else {
                             val replied = message.optJSONObject("reply_to_message")
                             if (replied != null) {
                                 val originalId = replied.optLong("message_id", -1L)
                                 val legacyTarget = store.find(token, chatId, originalId)
-                                if (legacyTarget != null && !sendSms(legacyTarget.subscriptionId, legacyTarget.sender, text)) return false
+                                if (legacyTarget != null) {
+                                    sendReply(token, chatId, store, "m:$originalId", originalId.toString(), legacyTarget, text)
+                                } else {
+                                    notifyChat(token, chatId, "⚠️ لم أتعرف على الرسالة التي اخترتها. استخدم رقم الرسالة الظاهر في رسالة SMS المحوّلة.")
+                                }
+                            } else {
+                                notifyChat(token, chatId, "⚠️ صيغة الرد غير صحيحة. أرسل رقم الرسالة ثم نص الرد، مثل: 12 تم استلام طلبك.")
                             }
                         }
                     }
@@ -168,6 +174,49 @@ class TelegramReplyService : Service() {
             if (updateId >= 0L) store.saveOffset(token, updateId + 1L)
         }
         return true
+    }
+
+    private fun sendReply(
+        token: String, chatId: String, store: SmsReplyStore, itemKey: String,
+        displayId: String, target: SmsReplyTarget, replyText: String
+    ) {
+        val status = store.replyStatus(token, chatId, itemKey)
+        if (status == 2) {
+            notifyChat(token, chatId, "⛔ تم الرد على هذه الرسالة مسبقاً، لا يمكن إرسال رد آخر عليها.")
+            return
+        }
+        if (status == 1 || !store.claimReply(token, chatId, itemKey)) {
+            notifyChat(token, chatId, "⏳ يجري إرسال رد لهذه الرسالة بالفعل. انتظر قليلاً.")
+            return
+        }
+        if (sendSms(target.subscriptionId, target.sender, replyText)) {
+            store.completeReply(token, chatId, itemKey)
+            notifyChat(token, chatId, "✅ قبل الهاتف إرسال ردك للعميل.\n📱 الرقم: ${target.sender}\n🔢 رقم الرسالة: $displayId\n💬 الرد: $replyText\n\nملاحظة: هذا تأكيد قبول الإرسال من الهاتف، وليس تقرير تسليم من شركة الاتصالات.")
+        } else {
+            store.releaseReply(token, chatId, itemKey)
+            val reason = prefs.getString("reply_last_error", null) ?: "تعذر إرسال الرسالة من الشريحة الأصلية"
+            notifyChat(token, chatId, "❌ فشل إرسال الرد للعميل.\n📱 الرقم: ${target.sender}\n🔢 رقم الرسالة: $displayId\nالسبب: $reason\nيمكنك المحاولة مجدداً بعد معالجة السبب.")
+        }
+    }
+
+    private fun notifyChat(token: String, chatId: String, message: String) {
+        try {
+            val connection = URL("https://api.telegram.org/bot$token/sendMessage").openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 10000
+                connection.readTimeout = 10000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+                val payload = "chat_id=${enc(chatId)}&text=${enc(message)}"
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                stream?.close()
+            } finally { connection.disconnect() }
+        } catch (_: Exception) {
+            prefs.edit().putString("reply_last_error", "تعذر إرسال إشعار الحالة إلى Telegram").apply()
+        }
     }
 
     private fun sendSms(subscriptionId: Int, destination: String, text: String): Boolean {
