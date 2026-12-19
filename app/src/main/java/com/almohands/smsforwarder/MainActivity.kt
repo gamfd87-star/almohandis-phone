@@ -364,10 +364,10 @@ class MainActivity : Activity() {
 
         val filterCard = card()
         filterCard.addView(label(tr("فلترة المرسلين", "SENDER FILTER"), 11, orange, true))
-        filterCard.addView(label(tr("حوّل رسائل جهات محددة فقط", "Forward messages from selected senders only"), 18, white, true), lp(top = 5))
-        filterCard.addView(label(tr("عند تفعيل الفلترة، لن تصل إلى Telegram إلا الرسائل الواردة من الأرقام أو الأسماء المكتوبة أدناه.", "When enabled, only messages from the numbers or names below will be forwarded to Telegram."), 12, muted, false), lp(top = 6))
+        filterCard.addView(label(tr("اختر بين تحويل الكل أو جهات محددة", "Choose all messages or selected senders"), 18, white, true), lp(top = 5))
+        filterCard.addView(label(tr("الوضع الافتراضي يحوّل جميع الرسائل. فعّل الفلترة فقط إذا أردت استقبال رسائل أرقام أو أسماء محددة.", "All messages are forwarded by default. Enable filtering only when you want messages from specific numbers or names."), 12, muted, false), lp(top = 6))
         val senderSwitch = Switch(this).apply {
-            text = tr("تفعيل فلترة المرسلين", "Enable sender filtering")
+            text = tr("تحديد أرقام وأسماء معينة فقط", "Only selected numbers and names")
             textSize = 13f
             setTextColor(white)
             isChecked = prefs.getBoolean("sender_filter_enabled", false)
@@ -386,7 +386,7 @@ class MainActivity : Activity() {
         filterCard.addView(senderInput, LinearLayout.LayoutParams(-1, dp(105)).apply { topMargin = dp(8) })
         filterCard.addView(label(tr("اكتب كل رقم أو اسم في سطر مستقل أو افصل بينها بفاصلة. تتم المطابقة مع اسم المرسل كما يظهر في رسالة SMS.", "Enter one number or sender name per line, or separate them with commas. Matching uses the sender ID shown in the SMS."), 11, muted, false), lp(top = 7))
         filterCard.addView(primaryButton(tr("حفظ قائمة المرسلين", "Save sender list")) { saveSenderFilter() }, lp(top = 12))
-        filterCard.addView(secondaryButton(tr("إيقاف الفلترة واستقبال كل الرسائل", "Disable filtering and receive all messages")) {
+        filterCard.addView(secondaryButton(tr("تحويل جميع الرسائل (الوضع الافتراضي)", "Forward all messages (default mode)")) {
             prefs.edit().putBoolean("sender_filter_enabled", false).apply()
             senderSwitch.isChecked = false
             Toast.makeText(this, tr("تم إيقاف الفلترة", "Sender filtering disabled"), Toast.LENGTH_SHORT).show()
@@ -454,8 +454,7 @@ class MainActivity : Activity() {
         content.addView(appearance, lp(bottom = 12))
         content.addView(actionRow("ⓘ", tr("عن المهندس فون", "About Almohands Phone"), tr("هوية الشركة ومعلومات التطبيق", "Company identity and app information")) { showAbout() }, lp(bottom = 8))
         content.addView(actionRow("♧", tr("الخصوصية والأمان", "Privacy and security"), tr("تعرف على طريقة معالجة الرسائل", "Learn how messages are handled")) { showHelp(tr("تتم معالجة الرسائل على هاتفك ثم إرسالها إلى وجهات Telegram التي تضيفها. قد تتضمن الرسائل بيانات حساسة؛ أضف وجهات تثق بها فقط. لا تشارك BOT TOKEN مع أحد.", "Messages are processed on your phone and sent to the Telegram destinations you configure. SMS may contain sensitive data; only add trusted destinations. Never share your BOT TOKEN.")) }, lp(bottom = 8))
-        content.addView(actionRow("★", tr("التفعيل مطلوب", "Activation required"), tr("يلزم رمز تفعيل قبل بدء تحويل الرسائل", "An activation code is required before forwarding can start"), null), lp(bottom = 8))
-        content.addView(brandFooter(), lp(top = 12))
+                content.addView(brandFooter(), lp(top = 12))
     }
 
     private fun refreshLicenseStatus() {
