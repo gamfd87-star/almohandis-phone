@@ -56,7 +56,7 @@ class MainActivity : Activity() {
         if (!prefs.contains("allowed_senders")) {
             prefs.edit()
                 .putString("allowed_senders", "781335553,778928872,الكريمي,AlKuraimi,جيب,Jeeb")
-                .putBoolean("sender_filter_enabled", true)
+                .putBoolean("sender_filter_enabled", false)
                 .apply()
         }
         buildShell()
@@ -65,7 +65,6 @@ class MainActivity : Activity() {
         if (prefs.getBoolean("reply_enabled", false) && ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
             startReplyService()
         }
-        refreshLicenseStatus()
     }
 
     private fun buildShell() {
@@ -243,34 +242,12 @@ class MainActivity : Activity() {
                 }
                 val has = prefs.getString("telegram_accounts", "").orEmpty().lineSequence().any { it.contains("|") }
                 if (!has) { isChecked = false; Toast.makeText(this@MainActivity, tr("أضف وجهة Telegram أولاً", "Add a Telegram destination first"), Toast.LENGTH_LONG).show(); return@setOnCheckedChangeListener }
-                isEnabled = false
-                Thread {
-                    try {
-                        val license = LicenseApi.startTrial(this@MainActivity)
-                        runOnUiThread {
-                            masterSwitch.isEnabled = true
-                            if (license.status == "trial" || license.status == "licensed") {
-                                prefs.edit().putBoolean("enabled", true).apply()
-                                Toast.makeText(this@MainActivity, tr("تم تشغيل خدمة التحويل", "Forwarding service started"), Toast.LENGTH_SHORT).show()
-                            } else {
-                                prefs.edit().putBoolean("enabled", false).apply(); masterSwitch.isChecked = false
-                                Toast.makeText(this@MainActivity, tr("التفعيل مطلوب؛ أدخل رمز الاشتراك للمتابعة", "Activation required; enter your subscription code"), Toast.LENGTH_LONG).show()
-                                showActivationDialog()
-                            }
-                            showPage(0)
-                        }
-                    } catch (error: Exception) {
-                        runOnUiThread {
-                            masterSwitch.isEnabled = true; masterSwitch.isChecked = false
-                            prefs.edit().putBoolean("enabled", false).apply()
-                            Toast.makeText(this@MainActivity, error.message ?: tr("تعذر الاتصال بخادم التراخيص", "Could not reach the license server"), Toast.LENGTH_LONG).show()
-                        }
-                    }
-                }.start()
+                prefs.edit().putBoolean("enabled", true).apply()
+                Toast.makeText(this@MainActivity, tr("تم تشغيل خدمة التحويل", "Forwarding service started"), Toast.LENGTH_SHORT).show()
+                showPage(0)
             }
         }
         hero.addView(masterSwitch)
-        hero.addView(primaryButton(tr("إدارة الاشتراك ورمز التفعيل", "Manage subscription and activation")) { showActivationDialog() }, lp(top = 12))
         content.addView(hero, lp(bottom = 14))
         val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         stats.addView(metricCard("01", tr("وجهات Telegram", "Telegram destinations"), destinationCount().toString() + tr(" محفوظة", " saved")), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
@@ -278,7 +255,7 @@ class MainActivity : Activity() {
         content.addView(stats, lp(bottom = 14))
         content.addView(replyControlCard(), lp(bottom = 14))
         content.addView(sectionHeader(tr("إدارة التطبيق", "APP MANAGEMENT"), tr("كل الإعدادات في مكان واحد", "Everything in one place")), lp(bottom = 10))
-        content.addView(actionRow("◎", tr("وجهات Telegram", "Telegram destinations"), tr("إضافة البوتات ومعرّفات المحادثة", "Manage bots and chat IDs")) { showPage(1) }, lp(bottom = 8))
+        content.addView(actionRow("◎", tr("وجهات Telegram", "Telegram destinations"), tr("إدارة البوتات ومعرّفات المجموعات", "Manage bots and group IDs")) { showPage(1) }, lp(bottom = 8))
         content.addView(actionRow("▣", tr("مصادر الرسائل والشرائح", "SMS sources and SIMs"), tr("تحديد الشريحة والمرسلين المسموحين", "Choose SIMs and allowed senders")) { showPage(2) }, lp(bottom = 8))
         content.addView(actionRow("≡", tr("سجل النشاط", "Activity history"), tr("متابعة إعدادات الخدمة", "Review service status")) { showPage(3) }, lp(bottom = 8))
         content.addView(brandFooter(), lp(top = 8, bottom = 12))
@@ -393,7 +370,7 @@ class MainActivity : Activity() {
             text = tr("تفعيل فلترة المرسلين", "Enable sender filtering")
             textSize = 13f
             setTextColor(white)
-            isChecked = prefs.getBoolean("sender_filter_enabled", true)
+            isChecked = prefs.getBoolean("sender_filter_enabled", false)
             thumbTintList = android.content.res.ColorStateList.valueOf(white)
             trackTintList = android.content.res.ColorStateList.valueOf(orange)
             setOnCheckedChangeListener { _, checked ->
