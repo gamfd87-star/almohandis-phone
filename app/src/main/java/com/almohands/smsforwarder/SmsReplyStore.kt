@@ -11,10 +11,11 @@ data class SmsReplyTarget(
     val simSlot: Int
 )
 
-class SmsReplyStore(context: Context) : SQLiteOpenHelper(context, "sms_reply_map.db", null, 2) {
+class SmsReplyStore(context: Context) : SQLiteOpenHelper(context, "sms_reply_map.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         createBaseTables(db)
         createNumberTables(db)
+        createReplyHistory(db)
     }
 
     private fun createBaseTables(db: SQLiteDatabase) {
@@ -51,9 +52,51 @@ class SmsReplyStore(context: Context) : SQLiteOpenHelper(context, "sms_reply_map
         """.trimIndent())
     }
 
+    private fun createReplyHistory(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS reply_history (
+                bot_key TEXT NOT NULL, chat_id TEXT NOT NULL, item_key TEXT NOT NULL,
+                status INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                PRIMARY KEY (bot_key, chat_id, item_key)
+            )
+        """.trimIndent())
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createNumberTables(db)
+        if (oldVersion < 3) createReplyHistory(db)
     }
+
+    // 1 = sending, 2 = accepted by Android SMS API.
+    fun claimReply(token: String, chatId: String, itemKey: String): Boolean {
+        val values = android.content.ContentValues().apply {
+            put("bot_key", botKey(token)); put("chat_id", chatId); put("item_key", itemKey)
+            put("status", 1); put("updated_at", System.currentTimeMillis())
+        }
+        return writableDatabase.insertWithOnConflict(
+            "reply_history", null, values, SQLiteDatabase.CONFLICT_IGNORE
+        ) != -1L
+    }
+
+    fun completeReply(token: String, chatId: String, itemKey: String) {
+        writableDatabase.execSQL(
+            "UPDATE reply_history SET status=2, updated_at=? WHERE bot_key=? AND chat_id=? AND item_key=?",
+            arrayOf(System.currentTimeMillis(), botKey(token), chatId, itemKey)
+        )
+    }
+
+    fun releaseReply(token: String, chatId: String, itemKey: String) {
+        writableDatabase.delete(
+            "reply_history", "bot_key=? AND chat_id=? AND item_key=? AND status=1",
+            arrayOf(botKey(token), chatId, itemKey)
+        )
+    }
+
+    fun replyStatus(token: String, chatId: String, itemKey: String): Int =
+        readableDatabase.rawQuery(
+            "SELECT status FROM reply_history WHERE bot_key=? AND chat_id=? AND item_key=?",
+            arrayOf(botKey(token), chatId, itemKey)
+        ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
     fun nextNumber(token: String, chatId: String): Int {
         val key = botKey(token)
