@@ -23,6 +23,10 @@ class SmsReceiver : BroadcastReceiver() {
         val sender = messages.first().originatingAddress.orEmpty()
         val body = messages.joinToString("") { it.messageBody.orEmpty() }
         val timestamp = messages.first().timestampMillis
+        prefs.edit()
+            .putLong("last_sms_received_at", System.currentTimeMillis())
+            .putString("last_sms_sender", sender)
+            .apply()
         val subId = intent.getIntExtra("subscription", -1)
             .takeIf { it >= 0 }
             ?: intent.getIntExtra("android.telephony.extra.SUBSCRIPTION_INDEX", -1)
