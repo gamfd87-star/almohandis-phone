@@ -578,51 +578,7 @@ class MainActivity : Activity() {
     }
 
 
-    private fun testTelegramConnection() {
-        val first = prefs.getString("telegram_accounts", "").orEmpty().lineSequence()
-            .map { it.trim() }.firstOrNull { it.contains("|") }
-        if (first == null) {
-            Toast.makeText(this, tr("احفظ وجهة البوت أولاً", "Save a Telegram destination first"), Toast.LENGTH_LONG).show()
-            return
-        }
-        val parts = first.split("|", limit = 2)
-        val token = parts[0].trim()
-        val chatId = parts[1].trim()
-        Thread {
-            val outcome = try {
-                val connection = java.net.URL("https://api.telegram.org/bot$token/sendMessage").openConnection() as java.net.HttpURLConnection
-                try {
-                    connection.requestMethod = "POST"
-                    connection.connectTimeout = 15000
-                    connection.readTimeout = 15000
-                    connection.doOutput = true
-                    connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
-                    val payload = "chat_id=${java.net.URLEncoder.encode(chatId, "UTF-8")}&text=${java.net.URLEncoder.encode("اختبار اتصال من تطبيق المهندس فون", "UTF-8")}"
-                    connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                    val code = connection.responseCode
-                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                    val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                    val json = org.json.JSONObject(response)
-                    if (json.optBoolean("ok", false)) "OK"
-                    else "Telegram: HTTP $code – ${json.optString("description", "Unknown error")}"
-                } finally { connection.disconnect() }
-            } catch (error: Exception) {
-                "Connection error: ${error.message ?: error.javaClass.simpleName}"
-            }
-            runOnUiThread {
-                if (outcome == "OK") {
-                    prefs.edit().remove("last_forward_error").apply()
-                    Toast.makeText(this, tr("نجح الاختبار. تحقق من وصول رسالة الاختبار إلى المجموعة.", "Test accepted. Check the group for the test message."), Toast.LENGTH_LONG).show()
-                } else {
-                    prefs.edit().putString("last_forward_error", outcome).apply()
-                    Toast.makeText(this, outcome, Toast.LENGTH_LONG).show()
-                    if (page == 3) showPage(3)
-                }
-            }
-        }.start()
-    }
-
-    private fun saveDestinations() {
+        private fun saveDestinations() {
         val raw = tokenInput.text.toString().trim()
         val invalid = raw.lineSequence().filter { it.isNotBlank() }.any {
             val parts = it.split("|", limit = 2)
