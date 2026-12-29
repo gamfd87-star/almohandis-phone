@@ -235,7 +235,7 @@ class MainActivity : Activity() {
                     Toast.makeText(this@MainActivity, tr("اسمح للتطبيق باستقبال الرسائل أولاً.", "Allow SMS permission first."), Toast.LENGTH_LONG).show()
                     return@setOnCheckedChangeListener
                 }
-                val has = prefs.getString("telegram_accounts", "").orEmpty().lineSequence().any { it.contains("|") }
+                val has = TelegramConfigStore.hasConfiguredDestination(this@MainActivity)
                 if (!has) { isChecked = false; Toast.makeText(this@MainActivity, tr("أضف وجهة Telegram أولاً", "Add a Telegram destination first"), Toast.LENGTH_LONG).show(); return@setOnCheckedChangeListener }
                 prefs.edit().putBoolean("enabled", true).apply()
                 Toast.makeText(this@MainActivity, tr("تم تشغيل خدمة التحويل", "Forwarding service started"), Toast.LENGTH_SHORT).show()
@@ -268,96 +268,183 @@ class MainActivity : Activity() {
     }
 
     private fun destinationsPage() {
-        content.addView(sectionHeader(tr("إعدادات Telegram", "TELEGRAM CONFIGURATION"), tr("أرسل الرسائل إلى أكثر من وجهة", "Forward messages to multiple destinations")), lp(bottom = 10))
-        val info = card()
-        info.addView(label("TELEGRAM BOT API", 11, orange, true))
-        info.addView(label(tr("اتصال مباشر وآمن", "DIRECT CONNECTION"), 19, white, true), lp(top = 5))
-        info.addView(label(tr("يتم إرسال الرسائل من هاتفك إلى Telegram مباشرة. لا نستخدم خادماً وسيطاً ولا نخزن محتوى رسائلك على خوادمنا.", "Messages are sent directly from your phone to Telegram. No relay server is used and we do not store your SMS content on our servers."), 12, muted, false), lp(top = 6))
-        content.addView(info, lp(bottom = 12))
-        val form = card()
-        form.addView(label(tr("قائمة المستلمين", "RECIPIENTS"), 11, orange, true))
-        form.addView(label(tr("أضف كل وجهة في سطر مستقل", "Add each destination on a separate line"), 18, white, true), lp(top = 5, bottom = 5))
-        form.addView(label(tr("صيغة السطر:", "Line format:"), 12, muted, false), lp(bottom = 5))
-        form.addView(label("BOT_TOKEN | CHAT_ID", 13, orange, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = rounded(Color.rgb(42, 34, 27), 10)
-        }, lp(bottom = 10))
-        tokenInput = edit(tr("ضع BOT_TOKEN|CHAT_ID لكل مستلم في سطر", "Enter BOT_TOKEN|CHAT_ID for each recipient"), true).apply {
-            minLines = 4
-            maxLines = 8
-            setText(prefs.getString("telegram_accounts", ""))
+        migrateLegacyTelegramConfig()
+        content.addView(sectionHeader(tr("إدارة Telegram", "TELEGRAM MANAGEMENT"), tr("أضف البوتات والمجموعات واربطها بسهولة", "Manage bots and groups without line formats")), lp(bottom = 10))
+        val intro = card()
+        intro.addView(label(tr("إدارة البوتات والمجموعات", "BOTS & GROUPS"), 11, orange, true))
+        intro.addView(label(tr("كل معلومة في خانة مستقلة", "Separate fields for every setting"), 19, white, true), lp(top = 5))
+        intro.addView(label(tr("أضف البوت مرة واحدة، ثم اربطه بعدة مجموعات. يمكن إرسال الرسالة إلى المجموعة العامة ومجموعة الخدمة معاً.", "Add a bot once and link it to multiple groups. A message can go to the main group and matching service groups."), 12, muted, false), lp(top = 6))
+        content.addView(intro, lp(bottom = 12))
+
+        val botCard = card()
+        botCard.addView(label(tr("البوتات المحفوظة", "SAVED BOTS"), 11, orange, true))
+        val bots = TelegramConfigStore.bots(this)
+        if (bots.isEmpty()) botCard.addView(label(tr("لم تضف أي بوت بعد.", "No bots added yet."), 13, muted, false), lp(top = 8))
+        bots.forEach { bot ->
+            botCard.addView(actionRow("🤖", bot.name.ifBlank { "Telegram Bot" }, tr("رمز محفوظ ومشفّر على الجهاز", "Token encrypted on this device")) {
+                showBotDialog(bot)
+            }, lp(top = 8))
+            botCard.addView(secondaryButton(tr("حذف البوت", "Delete bot") + " · " + bot.name) {
+                val linked = TelegramConfigStore.groups(this).any { it.botId == bot.id }
+                if (linked) showHelp(tr("لا يمكن حذف هذا البوت قبل حذف المجموعات المرتبطة به أو ربطها ببوت آخر.", "Delete or reassign its linked groups before removing this bot."))
+                else {
+                    TelegramConfigStore.save(this, TelegramConfigStore.bots(this).filterNot { it.id == bot.id }, TelegramConfigStore.groups(this))
+                    showPage(1)
+                }
+            }, lp(top = 5))
         }
-        form.addView(tokenInput, LinearLayout.LayoutParams(-1, dp(132)))
-        form.addView(label(tr("ملاحظة: ابدأ محادثة مع البوت وأرسل /start. لا تشارك رمز البوت مع أي شخص.", "Note: Start a chat with the bot and send /start. Never share your bot token."), 11, muted, false), lp(top = 8))
-        form.addView(primaryButton(tr("حفظ وجهات Telegram", "Save Telegram destinations")) { saveDestinations() }, lp(top = 14))
-        form.addView(secondaryButton(tr("اختبار اتصال البوت", "Test Telegram bot connection")) { testTelegramConnection() }, lp(top = 8))
-        content.addView(form, lp(bottom = 12))
+        botCard.addView(primaryButton(tr("+ إضافة بوت جديد", "+ Add bot")) { showBotDialog(null) }, lp(top = 12))
+        content.addView(botCard, lp(bottom = 12))
+
+        val groupCard = card()
+        groupCard.addView(label(tr("مجموعات Telegram", "TELEGRAM GROUPS"), 11, orange, true))
+        val groups = TelegramConfigStore.groups(this)
+        if (groups.isEmpty()) groupCard.addView(label(tr("لم تضف أي مجموعة بعد.", "No groups added yet."), 13, muted, false), lp(top = 8))
+        groups.forEach { group ->
+            val statusText = (if (group.isMain) tr("رئيسية", "MAIN") else group.service.ifBlank { tr("خدمة", "SERVICE") }) +
+                (if (group.enabled) " · " + tr("مفعّلة", "ON") else " · " + tr("متوقفة", "OFF"))
+            groupCard.addView(actionRow(if (group.isMain) "⌂" else "◎", group.name, statusText) {
+                showGroupDialog(group)
+            }, lp(top = 8))
+            groupCard.addView(secondaryButton(tr("حذف المجموعة", "Delete group") + " · " + group.name) {
+                TelegramConfigStore.save(this, TelegramConfigStore.bots(this), TelegramConfigStore.groups(this).filterNot { it.id == group.id })
+                showPage(1)
+            }, lp(top = 5))
+        }
+        groupCard.addView(primaryButton(tr("+ إضافة مجموعة جديدة", "+ Add group")) { showGroupDialog(null) }, lp(top = 12))
+        groupCard.addView(secondaryButton(tr("اختبار اتصال البوت والمجموعة", "Test bot and group connection")) { testTelegramConnection() }, lp(top = 8))
+        content.addView(groupCard, lp(bottom = 12))
 
         val filterCard = card()
         filterCard.addView(label(tr("فلترة المرسلين", "SENDER FILTER"), 11, orange, true))
         filterCard.addView(label(tr("اختر بين تحويل الكل أو جهات محددة", "Choose all messages or selected senders"), 18, white, true), lp(top = 5))
-        filterCard.addView(label(tr("الوضع الافتراضي يحوّل جميع الرسائل. فعّل الفلترة فقط إذا أردت استقبال رسائل أرقام أو أسماء محددة.", "All messages are forwarded by default. Enable filtering only when you want messages from specific numbers or names."), 12, muted, false), lp(top = 6))
+        filterCard.addView(label(tr("الوضع الافتراضي يحوّل جميع الرسائل. فعّل الفلترة فقط إذا أردت استقبال رسائل أرقام أو أسماء محددة.", "All messages are forwarded by default. Enable filtering only for selected senders."), 12, muted, false), lp(top = 6))
         val senderSwitch = Switch(this).apply {
             text = tr("تحديد أرقام وأسماء معينة فقط", "Only selected numbers and names")
-            textSize = 13f
-            setTextColor(white)
-            isChecked = prefs.getBoolean("sender_filter_enabled", false)
+            textSize = 13f; setTextColor(white); isChecked = prefs.getBoolean("sender_filter_enabled", false)
             thumbTintList = android.content.res.ColorStateList.valueOf(white)
             trackTintList = android.content.res.ColorStateList.valueOf(orange)
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean("sender_filter_enabled", checked).apply()
-            }
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("sender_filter_enabled", checked).apply() }
         }
         filterCard.addView(senderSwitch, lp(top = 10))
         senderInput = edit(tr("781335553، 778928872، الكريمي، جيب", "781335553, 778928872, AlKuraimi, Jeeb"), true).apply {
-            minLines = 3
-            maxLines = 6
+            minLines = 3; maxLines = 6
             setText(prefs.getString("allowed_senders", "781335553,778928872,الكريمي,AlKuraimi,جيب,Jeeb"))
         }
         filterCard.addView(senderInput, LinearLayout.LayoutParams(-1, dp(105)).apply { topMargin = dp(8) })
-        filterCard.addView(label(tr("اكتب كل رقم أو اسم في سطر مستقل أو افصل بينها بفاصلة. تتم المطابقة مع اسم المرسل كما يظهر في رسالة SMS.", "Enter one number or sender name per line, or separate them with commas. Matching uses the sender ID shown in the SMS."), 11, muted, false), lp(top = 7))
         filterCard.addView(primaryButton(tr("حفظ قائمة المرسلين", "Save sender list")) { saveSenderFilter() }, lp(top = 12))
-        filterCard.addView(secondaryButton(tr("تحويل جميع الرسائل (الوضع الافتراضي)", "Forward all messages (default mode)")) {
+        filterCard.addView(secondaryButton(tr("تحويل جميع الرسائل", "Forward all messages")) {
             prefs.edit().putBoolean("sender_filter_enabled", false).apply()
             senderSwitch.isChecked = false
-            Toast.makeText(this, tr("تم إيقاف الفلترة", "Sender filtering disabled"), Toast.LENGTH_SHORT).show()
         }, lp(top = 8))
         content.addView(filterCard, lp(bottom = 12))
+    }
 
-        val routingCard = card()
-        routingCard.addView(label(tr("توجيه الرسائل إلى مجموعات مستقلة", "ROUTE SMS TO SEPARATE GROUPS"), 11, orange, true))
-        routingCard.addView(label(tr("اربط رقم المرسل أو اسمه بمجموعة Telegram محددة", "Map a sender number or name to a Telegram group"), 18, white, true), lp(top = 5))
-        routingCard.addView(label(tr("سطر لكل قاعدة: المرسل أو الاسم | BOT_TOKEN | CHAT_ID | اسم الخدمة. افصل عدة أنماط بفاصلة. أول قاعدة مطابقة تُستخدم، والرسائل غير المطابقة تذهب إلى أول وجهة محفوظة أعلاه (المجموعة العامة).", "One rule per line: sender or name | BOT_TOKEN | CHAT_ID | service name. Separate patterns with commas. First matching rule wins; unmatched messages go to the first destination above (the default group)."), 11, muted, false), lp(top = 7))
-        val routesInput = edit(tr("مثال:\\n783335553|BOT_TOKEN|CHAT_ID|783335553\\nالنجم|BOT_TOKEN|CHAT_ID|النجم\\nالامتياز|BOT_TOKEN|CHAT_ID|الامتياز\\nالكريمي|BOT_TOKEN|CHAT_ID|الكريمي", "Example:\\n783335553|BOT_TOKEN|CHAT_ID|783335553\\nAlNajm|BOT_TOKEN|CHAT_ID|AlNajm\\nImtiaz|BOT_TOKEN|CHAT_ID|Imtiaz\\nKuraimi|BOT_TOKEN|CHAT_ID|Kuraimi"), true).apply {
-            minLines = 4
-            maxLines = 9
-            setText(prefs.getString("telegram_routes", ""))
+    private fun migrateLegacyTelegramConfig() {
+        if (TelegramConfigStore.groups(this).isNotEmpty()) return
+        val legacy = prefs.getString("telegram_accounts", "").orEmpty().lineSequence()
+            .map { it.trim() }.filter { it.contains("|") }
+        val bots = mutableListOf<TelegramBot>()
+        val groups = mutableListOf<TelegramGroup>()
+        legacy.forEachIndexed { index, line ->
+            val p = line.split("|", limit = 2)
+            if (p.size == 2 && p[0].isNotBlank() && p[1].isNotBlank()) {
+                val botId = "legacy_bot_$index"
+                bots.add(TelegramBot(botId, "Bot ${index + 1}", p[0].trim()))
+                groups.add(TelegramGroup("legacy_group_$index", if (index == 0) tr("المجموعة العامة", "Main group") else "Group ${index + 1}",
+                    "", p[1].trim(), botId, "", "", true, index == 0))
+            }
         }
-        routingCard.addView(routesInput, LinearLayout.LayoutParams(-1, dp(170)).apply { topMargin = dp(9) })
-        routingCard.addView(primaryButton(tr("حفظ قواعد التوجيه", "Save routing rules")) {
-            val raw = routesInput.text.toString().trim()
-            val invalidRoute = raw.lineSequence().filter { it.isNotBlank() }.any { line ->
-                val p = line.split("|", limit = 4)
-                p.size < 3 || p[0].isBlank() || p[1].isBlank() || p[2].isBlank()
-            }
-            if (invalidRoute) {
-                Toast.makeText(this, tr("تحقق من الصيغة: المرسل|BOT_TOKEN|CHAT_ID|اسم الخدمة", "Check format: sender|BOT_TOKEN|CHAT_ID|service name"), Toast.LENGTH_LONG).show()
-            } else {
-                prefs.edit().putString("telegram_routes", raw).apply()
-                Toast.makeText(this, tr("تم حفظ قواعد التوجيه", "Routing rules saved"), Toast.LENGTH_SHORT).show()
-            }
-        }, lp(top = 10))
-        routingCard.addView(secondaryButton(tr("مسح القواعد والعودة للتوجيه العام", "Clear rules and use default routing")) {
-            prefs.edit().remove("telegram_routes").apply()
-            routesInput.setText("")
-            Toast.makeText(this, tr("ستصل الرسائل إلى الوجهات العامة", "Messages will use the default destinations"), Toast.LENGTH_SHORT).show()
-        }, lp(top = 8))
-        content.addView(routingCard, lp(bottom = 12))
+        if (bots.isNotEmpty()) TelegramConfigStore.save(this, bots, groups)
+    }
 
-        content.addView(actionRow("ⓘ", tr("كيف أحصل على BOT TOKEN و CHAT ID؟", "How do I get a BOT TOKEN and CHAT ID?"), tr("أنشئ بوتاً عبر BotFather ثم استخرج Chat ID", "Create a bot with BotFather, then get the chat ID")) {
-            showHelp(tr("1. افتح Telegram وابحث عن @BotFather.\n2. أرسل /newbot واتبع التعليمات.\n3. احتفظ بالرمز السري BOT TOKEN.\n4. افتح البوت الجديد وأرسل /start.\n5. احصل على Chat ID باستخدام أداة موثوقة.", "1. Open Telegram and find @BotFather.\n2. Send /newbot and follow the steps.\n3. Keep the BOT TOKEN private.\n4. Open your bot and send /start.\n5. Obtain the Chat ID using a trusted method."))
-        })
+    private fun showBotDialog(existing: TelegramBot?) {
+        val name = edit(tr("اسم البوت", "Bot name"), false).apply { setText(existing?.name.orEmpty()) }
+        val token = edit(tr("رمز البوت Token", "Bot token"), false).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(existing?.token.orEmpty())
+        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        box.addView(label(tr("اسم البوت", "Bot name"), 12, muted, true)); box.addView(name, lp(bottom = 8))
+        box.addView(label(tr("رمز البوت السري", "Secret bot token"), 12, muted, true)); box.addView(token)
+        android.app.AlertDialog.Builder(this).setTitle(if (existing == null) tr("إضافة بوت", "Add bot") else tr("تعديل البوت", "Edit bot"))
+            .setView(box).setNegativeButton(tr("إلغاء", "Cancel"), null)
+            .setPositiveButton(tr("حفظ", "Save")) { _, _ ->
+                val n = name.text.toString().trim(); val t = token.text.toString().trim()
+                if (n.isBlank() || t.isBlank()) { showHelp(tr("أدخل اسم البوت ورمزه.", "Enter the bot name and token.")); return@setPositiveButton }
+                val bots = TelegramConfigStore.bots(this)
+                val id = existing?.id ?: java.util.UUID.randomUUID().toString()
+                val updated = TelegramBot(id, n, t)
+                val next = if (existing == null) bots + updated else bots.map { if (it.id == id) updated else it }
+                TelegramConfigStore.save(this, next, TelegramConfigStore.groups(this))
+                showPage(1)
+            }.show()
+    }
+
+    private fun showGroupDialog(existing: TelegramGroup?) {
+        val bots = TelegramConfigStore.bots(this)
+        if (bots.isEmpty()) { showHelp(tr("أضف بوتاً أولاً، ثم أضف المجموعة واربطها به.", "Add a bot first, then create and link a group.")); return }
+        val name = edit(tr("اسم المجموعة", "Group name"), false).apply { setText(existing?.name.orEmpty()) }
+        val link = edit(tr("رابط المجموعة (اختياري)", "Group link (optional)"), false).apply { setText(existing?.link.orEmpty()) }
+        val chat = edit(tr("رقم المجموعة Chat ID", "Group Chat ID"), false).apply { setText(existing?.chatId.orEmpty()) }
+        val service = edit(tr("اسم الخدمة (مثلاً النجم)", "Service name (e.g. AlNajm)"), false).apply { setText(existing?.service.orEmpty()) }
+        val patterns = edit(tr("أرقام أو أسماء المرسلين المطابقة، افصل بينها بفاصلة", "Matching sender numbers or names, comma separated"), true).apply {
+            setText(existing?.patterns.orEmpty()); minLines = 2; maxLines = 4
+        }
+        val botSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, bots.map { it.name })
+            setSelection((bots.indexOfFirst { it.id == existing?.botId }).coerceAtLeast(0))
+        }
+        val mainCheck = CheckBox(this).apply { text = tr("مجموعة عامة: تستقبل كل الرسائل", "Main group: receive every SMS"); setTextColor(white); isChecked = existing?.isMain ?: false }
+        val enabledCheck = CheckBox(this).apply { text = tr("المجموعة مفعّلة", "Group enabled"); setTextColor(white); isChecked = existing?.enabled ?: true }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(6), dp(20), 0) }
+        fun field(title: String, view: View) { box.addView(label(title, 12, muted, true)); box.addView(view, lp(bottom = 7)) }
+        field(tr("اسم المجموعة", "Group name"), name); field(tr("رابط المجموعة", "Group link"), link)
+        field(tr("Chat ID", "Chat ID"), chat); field(tr("البوت المسؤول", "Connected bot"), botSpinner)
+        field(tr("الخدمة", "Service"), service); field(tr("أنماط المرسل", "Sender patterns"), patterns)
+        box.addView(mainCheck); box.addView(enabledCheck)
+        android.app.AlertDialog.Builder(this).setTitle(if (existing == null) tr("إضافة مجموعة", "Add group") else tr("تعديل المجموعة", "Edit group"))
+            .setView(ScrollView(this).apply { addView(box) }).setNegativeButton(tr("إلغاء", "Cancel"), null)
+            .setPositiveButton(tr("حفظ", "Save")) { _, _ ->
+                val n = name.text.toString().trim(); val c = chat.text.toString().trim()
+                if (n.isBlank() || c.isBlank()) { showHelp(tr("أدخل اسم المجموعة ورقم Chat ID.", "Enter the group name and Chat ID.")); return@setPositiveButton }
+                val bot = bots[botSpinner.selectedItemPosition.coerceIn(0, bots.lastIndex)]
+                val group = TelegramGroup(existing?.id ?: java.util.UUID.randomUUID().toString(), n,
+                    link.text.toString().trim(), c, bot.id, service.text.toString().trim(),
+                    patterns.text.toString().trim(), enabledCheck.isChecked, mainCheck.isChecked)
+                val current = TelegramConfigStore.groups(this)
+                val next = if (existing == null) current + group else current.map { if (it.id == group.id) group else it }
+                TelegramConfigStore.save(this, bots, next)
+                showPage(1)
+            }.show()
+    }
+
+    private fun testTelegramConnection() {
+        val bots = TelegramConfigStore.bots(this)
+        val group = TelegramConfigStore.groups(this).firstOrNull { it.enabled }
+        val bot = bots.firstOrNull { it.id == group?.botId }
+        if (group == null || bot == null) {
+            showHelp(tr("أضف بوتاً ومجموعة مفعّلة أولاً.", "Add a bot and an enabled group first.")); return
+        }
+        Thread {
+            val outcome = try {
+                val connection = java.net.URL("https://api.telegram.org/bot${bot.token}/sendMessage").openConnection() as java.net.HttpURLConnection
+                try {
+                    connection.requestMethod = "POST"; connection.connectTimeout = 15000; connection.readTimeout = 15000
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+                    val payload = "chat_id=${java.net.URLEncoder.encode(group.chatId, "UTF-8")}&text=${java.net.URLEncoder.encode("اختبار اتصال من تطبيق المهندس فون · ${group.name}", "UTF-8")}"
+                    connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                    val code = connection.responseCode
+                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                    val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                    val json = org.json.JSONObject(response)
+                    if (json.optBoolean("ok", false)) tr("نجح الاتصال بالمجموعة: ${group.name}", "Connected to group: ${group.name}")
+                    else "Telegram HTTP $code: ${json.optString("description", "Unknown error")}"
+                } finally { connection.disconnect() }
+            } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
+            runOnUiThread { showHelp(outcome) }
+        }.start()
     }
 
     private fun simsPage() {
@@ -578,7 +665,7 @@ class MainActivity : Activity() {
         showPage(4)
     }
 
-    private fun destinationCount() = prefs.getString("telegram_accounts", "").orEmpty().lineSequence().count { it.contains("|") && it.isNotBlank() }
+    private fun destinationCount() = TelegramConfigStore.groups(this).count { it.enabled }
 
     private fun showHelp(message: String) {
         android.app.AlertDialog.Builder(this)
