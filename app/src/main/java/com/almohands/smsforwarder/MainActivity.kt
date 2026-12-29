@@ -42,7 +42,6 @@ class MainActivity : Activity() {
     private lateinit var senderInput: EditText
     private lateinit var keywordInput: EditText
     private lateinit var simSpinner: Spinner
-    private lateinit var replySwitch: Switch
 
     private val ar get() = language == "ar"
     private fun tr(a: String, e: String) = if (ar) a else e
@@ -62,9 +61,6 @@ class MainActivity : Activity() {
         buildShell()
         showPage(0)
         requestPermissionsIfNeeded()
-        if (prefs.getBoolean("reply_enabled", false) && ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
-            startReplyService()
-        }
     }
 
     private fun buildShell() {
@@ -222,7 +218,6 @@ class MainActivity : Activity() {
 
     private fun homePage() {
         val active = prefs.getBoolean("enabled", false)
-        val repliesActive = prefs.getBoolean("reply_enabled", false)
         val hero = card(true)
         hero.addView(rowOf(label("ALMOHANDS  /  SMART MESSAGING", 10, orange, true),
             label(if (active) tr("● الخدمة نشطة", "● SERVICE ON") else tr("● الخدمة متوقفة", "● SERVICE OFF"), 11, if (active) Color.rgb(92, 214, 145) else orange, true)))
@@ -251,61 +246,13 @@ class MainActivity : Activity() {
         content.addView(hero, lp(bottom = 14))
         val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         stats.addView(metricCard("01", tr("وجهات Telegram", "Telegram destinations"), destinationCount().toString() + tr(" محفوظة", " saved")), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
-        stats.addView(metricCard("02", tr("الرد العكسي", "SMS replies"), if (repliesActive) tr("استماع مستمر", "Live listening") else tr("متوقف", "Paused")), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
+        stats.addView(metricCard("02", tr("حالة التحويل", "Forwarding status"), if (prefs.getString("last_forward_error", null).isNullOrBlank()) tr("جاهز", "Ready") else tr("يحتاج فحصاً", "Needs attention")), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
         content.addView(stats, lp(bottom = 14))
-        content.addView(replyControlCard(), lp(bottom = 14))
         content.addView(sectionHeader(tr("إدارة التطبيق", "APP MANAGEMENT"), tr("كل الإعدادات في مكان واحد", "Everything in one place")), lp(bottom = 10))
         content.addView(actionRow("◎", tr("وجهات Telegram", "Telegram destinations"), tr("إدارة البوتات ومعرّفات المجموعات", "Manage bots and group IDs")) { showPage(1) }, lp(bottom = 8))
         content.addView(actionRow("▣", tr("مصادر الرسائل والشرائح", "SMS sources and SIMs"), tr("تحديد الشريحة والمرسلين المسموحين", "Choose SIMs and allowed senders")) { showPage(2) }, lp(bottom = 8))
         content.addView(actionRow("≡", tr("سجل النشاط", "Activity history"), tr("متابعة إعدادات الخدمة", "Review service status")) { showPage(3) }, lp(bottom = 8))
         content.addView(brandFooter(), lp(top = 8, bottom = 12))
-    }
-
-    private fun replyControlCard(): View {
-        val panelCard = card()
-        panelCard.addView(rowOf(label(tr("الرد العكسي من Telegram", "TELEGRAM TO SMS REPLIES"), 11, orange, true),
-            label(if (prefs.getBoolean("reply_enabled", false)) tr("● يعمل", "● ON") else tr("○ متوقف", "○ OFF"), 11, if (prefs.getBoolean("reply_enabled", false)) Color.rgb(92, 214, 145) else muted, true)))
-        panelCard.addView(label(tr("رد على رسائل العملاء من Telegram", "Reply to customer SMS from Telegram"), 18, white, true), lp(top = 9))
-        panelCard.addView(label(tr("اكتب رقم الرسالة مثل 1 ثم أرسل نص الرد، أو أرسلهما معاً: 1 تم استلام طلبك. سيستخدم التطبيق الشريحة الأصلية نفسها.",
-            "Send the message number (for example 1), then your reply text, or combine them: 1 Your request was received. The original SIM is used."), 12, muted, false), lp(top = 6))
-        replySwitch = Switch(this).apply {
-            text = tr("تشغيل الاستماع المستمر للردود", "Keep Telegram reply listening on")
-            textSize = 14f; setTextColor(white); isChecked = prefs.getBoolean("reply_enabled", false)
-            thumbTintList = android.content.res.ColorStateList.valueOf(white); trackTintList = android.content.res.ColorStateList.valueOf(orange)
-            setOnCheckedChangeListener { _, checked ->
-                if (checked) {
-                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
-                        isChecked = false; ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.SEND_SMS), 202)
-                        Toast.makeText(this@MainActivity, tr("يلزم السماح بإذن إرسال SMS.", "SMS sending permission is required."), Toast.LENGTH_LONG).show()
-                    } else { prefs.edit().putBoolean("reply_enabled", true).apply(); startReplyService() }
-                } else { prefs.edit().putBoolean("reply_enabled", false).remove("reply_last_error").apply(); stopReplyService() }
-            }
-        }
-        panelCard.addView(replySwitch, lp(top = 10))
-        panelCard.addView(label(tr("يستمع التطبيق إلى Telegram باتصال مستمر ويستقبل الرد عادةً خلال ثوانٍ. يستمر بعد إغلاق الواجهة وقفل الشاشة، ويعود بعد إعادة تشغيل الهاتف. يلزم استثناء التطبيق من توفير البطارية. الهاتف المطفأ لا يستطيع تشغيل التطبيقات.",
-            "The app keeps a continuous Telegram connection and usually receives replies within seconds. It continues after closing the app or locking the screen and restarts after reboot. Exempt it from battery optimization. The bot must not have a webhook or be polled by another device. No app can run while the phone is powered off."), 11, muted, false), lp(top = 8))
-        val error = prefs.getString("reply_last_error", null)
-        if (!error.isNullOrBlank()) panelCard.addView(label(tr("آخر تنبيه: ", "Last notice: ") + error, 11, orange, false), lp(top = 8))
-        panelCard.addView(secondaryButton(tr("إعدادات منع إيقاف التطبيق", "Background reliability settings")) { requestBatteryExemption() }, lp(top = 10))
-        return panelCard
-    }
-
-    private fun startReplyService() {
-        if (!prefs.getBoolean("reply_enabled", false)) return
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) return
-        val hasDestinations = prefs.getString("telegram_accounts", "").orEmpty().lineSequence().any { it.contains("|") }
-        if (!hasDestinations) { Toast.makeText(this, tr("أضف وجهة Telegram أولاً", "Add a Telegram destination first"), Toast.LENGTH_LONG).show(); return }
-        val intent = android.content.Intent(this, TelegramReplyService::class.java)
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) ContextCompat.startForegroundService(this, intent) else startService(intent)
-            prefs.edit().remove("reply_last_error").apply()
-        } catch (error: Exception) {
-            Toast.makeText(this, error.message ?: tr("تعذر تشغيل خدمة الردود بالخلفية", "Could not start the background reply service"), Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun stopReplyService() {
-        stopService(android.content.Intent(this, TelegramReplyService::class.java))
     }
 
     private fun requestBatteryExemption() {
@@ -317,22 +264,6 @@ class MainActivity : Activity() {
                     startActivity(intent)
                 } catch (_: Exception) { startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
             } else Toast.makeText(this, tr("استثناء توفير البطارية مفعّل بالفعل", "Battery optimization is already disabled"), Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 202) {
-            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
-            if (granted) {
-                prefs.edit().putBoolean("reply_enabled", true).apply()
-                startReplyService()
-                Toast.makeText(this, tr("تم السماح. الاستماع المستمر للردود مفعّل.", "Permission granted. Continuous reply listening is enabled."), Toast.LENGTH_LONG).show()
-            } else {
-                prefs.edit().putBoolean("reply_enabled", false).apply()
-                Toast.makeText(this, tr("لم يتم منح إذن إرسال SMS؛ بقي الرد العكسي متوقفاً.", "SMS permission was denied; reply-to-SMS remains disabled."), Toast.LENGTH_LONG).show()
-            }
-            if (page == 0) showPage(0)
         }
     }
 
@@ -360,6 +291,7 @@ class MainActivity : Activity() {
         form.addView(tokenInput, LinearLayout.LayoutParams(-1, dp(132)))
         form.addView(label(tr("ملاحظة: ابدأ محادثة مع البوت وأرسل /start. لا تشارك رمز البوت مع أي شخص.", "Note: Start a chat with the bot and send /start. Never share your bot token."), 11, muted, false), lp(top = 8))
         form.addView(primaryButton(tr("حفظ وجهات Telegram", "Save Telegram destinations")) { saveDestinations() }, lp(top = 14))
+        form.addView(secondaryButton(tr("اختبار اتصال البوت", "Test Telegram bot connection")) { testTelegramConnection() }, lp(top = 8))
         content.addView(form, lp(bottom = 12))
 
         val filterCard = card()
@@ -458,8 +390,15 @@ class MainActivity : Activity() {
         content.addView(sectionHeader(tr("مراقبة الخدمة", "SERVICE MONITORING"), tr("مركز متابعة الرسائل والتحويلات", "Monitor messages and forwarding")), lp(bottom = 10))
         val card = card()
         card.addView(label(tr("سجل الرسائل", "MESSAGE ACTIVITY"), 11, orange, true))
-        card.addView(label(tr("لا توجد سجلات معروضة حالياً", "No activity records yet"), 19, white, true), lp(top = 9))
-        card.addView(label(tr("سيظهر سجل العمليات هنا عند إضافة تسجيل تفصيلي لنتائج التحويل. هذه النسخة لا تعرض بعد سجلاً موثوقاً للرسائل الناجحة والفاشلة.", "Activity entries will appear here once detailed delivery logging is implemented. This build does not yet provide a verified success/failure message log."), 12, muted, false), lp(top = 6))
+        val receivedAt = prefs.getLong("last_sms_received_at", 0L)
+        val sentAt = prefs.getLong("last_forward_success_at", 0L)
+        val lastSender = prefs.getString("last_sms_sender", "—").orEmpty()
+        val lastError = prefs.getString("last_forward_error", null)
+        card.addView(label(tr("آخر رسالة SMS مستلمة: ", "Last SMS received: ") + if (receivedAt > 0L) Date(receivedAt).toString() else tr("لا يوجد", "None"), 13, white, true), lp(top = 9))
+        card.addView(label(tr("رقم المرسل: ", "Sender: ") + lastSender, 12, muted, false), lp(top = 5))
+        card.addView(label(tr("آخر تحويل ناجح: ", "Last successful forward: ") + if (sentAt > 0L) Date(sentAt).toString() else tr("لا يوجد", "None"), 12, muted, false), lp(top = 5))
+        card.addView(label(tr("نتيجة Telegram: ", "Telegram result: ") + (lastError ?: tr("لا توجد أخطاء مسجلة", "No recorded errors")), 12, if (lastError.isNullOrBlank()) muted else orange, false), lp(top = 7))
+        card.addView(label(tr("إذا استلم الهاتف الرسالة ولم تصل إلى المجموعة، راجع نتيجة Telegram أعلاه ثم استخدم زر اختبار اتصال البوت في صفحة الوجهات.", "If the phone received the SMS but the group did not, check the Telegram result above and use Test Telegram bot connection on the Destinations page."), 11, muted, false), lp(top = 7))
         content.addView(card, lp(bottom = 12))
         content.addView(actionRow("↻", tr("تحديث العرض", "Refresh view"), tr("إعادة تحميل حالة الإعدادات", "Reload current settings")) { showPage(3) })
     }
@@ -551,6 +490,51 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+
+    private fun testTelegramConnection() {
+        val first = prefs.getString("telegram_accounts", "").orEmpty().lineSequence()
+            .map { it.trim() }.firstOrNull { it.contains("|") }
+        if (first == null) {
+            Toast.makeText(this, tr("احفظ وجهة البوت أولاً", "Save a Telegram destination first"), Toast.LENGTH_LONG).show()
+            return
+        }
+        val parts = first.split("|", limit = 2)
+        val token = parts[0].trim()
+        val chatId = parts[1].trim()
+        Thread {
+            val outcome = try {
+                val connection = java.net.URL("https://api.telegram.org/bot$token/sendMessage").openConnection() as java.net.HttpURLConnection
+                try {
+                    connection.requestMethod = "POST"
+                    connection.connectTimeout = 15000
+                    connection.readTimeout = 15000
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+                    val payload = "chat_id=${java.net.URLEncoder.encode(chatId, "UTF-8")}&text=${java.net.URLEncoder.encode("اختبار اتصال من تطبيق المهندس فون", "UTF-8")}"
+                    connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                    val code = connection.responseCode
+                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                    val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                    val json = org.json.JSONObject(response)
+                    if (json.optBoolean("ok", false)) "OK"
+                    else "Telegram: HTTP $code – ${json.optString("description", "Unknown error")}"
+                } finally { connection.disconnect() }
+            } catch (error: Exception) {
+                "Connection error: ${error.message ?: error.javaClass.simpleName}"
+            }
+            runOnUiThread {
+                if (outcome == "OK") {
+                    prefs.edit().remove("last_forward_error").apply()
+                    Toast.makeText(this, tr("نجح الاختبار. تحقق من وصول رسالة الاختبار إلى المجموعة.", "Test accepted. Check the group for the test message."), Toast.LENGTH_LONG).show()
+                } else {
+                    prefs.edit().putString("last_forward_error", outcome).apply()
+                    Toast.makeText(this, outcome, Toast.LENGTH_LONG).show()
+                    if (page == 3) showPage(3)
+                }
+            }
+        }.start()
+    }
+
     private fun saveDestinations() {
         val raw = tokenInput.text.toString().trim()
         val invalid = raw.lineSequence().filter { it.isNotBlank() }.any {
@@ -562,10 +546,6 @@ class MainActivity : Activity() {
             return
         }
         prefs.edit().putString("telegram_accounts", raw).apply()
-        if (prefs.getBoolean("reply_enabled", false)) {
-            stopReplyService()
-            startReplyService()
-        }
         Toast.makeText(this, tr("تم حفظ الوجهات", "Destinations saved"), Toast.LENGTH_SHORT).show()
         showPage(1)
     }
