@@ -53,10 +53,15 @@ class TelegramReplyService : Service() {
     }
 
     private fun startConfiguredBotLoops() {
-        val tokens = prefs.getString("telegram_accounts", "").orEmpty().lineSequence().mapNotNull { line ->
+        val destinationTokens = prefs.getString("telegram_accounts", "").orEmpty().lineSequence().mapNotNull { line ->
             val parts = line.trim().split("|", limit = 2)
             parts.firstOrNull()?.takeIf { parts.size == 2 && it.isNotBlank() && parts[1].isNotBlank() }
-        }.distinct().toList()
+        }
+        val routeTokens = prefs.getString("telegram_routes", "").orEmpty().lineSequence().mapNotNull { line ->
+            val parts = line.trim().split("|", limit = 4)
+            parts.getOrNull(1)?.takeIf { parts.size >= 3 && it.isNotBlank() && parts[2].isNotBlank() }
+        }
+        val tokens = (destinationTokens + routeTokens).distinct().toList()
         if (tokens.isEmpty()) {
             prefs.edit().putString("reply_last_error", "أضف وجهة Telegram أولاً").apply()
             stopSelf()
