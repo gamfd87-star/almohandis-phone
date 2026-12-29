@@ -60,6 +60,8 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
                 val message = buildString {
                     append("📩 رسالة SMS جديدة\n")
                     append("📱 الشريحة: ").append(sim).append("\n")
+                    val routeLabel = routes.firstOrNull { it.token == token && it.chatId == chatId }?.label.orEmpty()
+                    if (routeLabel.isNotBlank()) append("🏷️ الخدمة: ").append(routeLabel).append("\n")
                     append("👤 المرسل: ").append(sender).append("\n")
                     val readableTime = SimpleDateFormat("yyyy-MM-dd  hh:mm a", Locale.getDefault()).format(Date(timestamp))
                     append("🕒 الوقت: ").append(readableTime).append("\n")
