@@ -21,7 +21,7 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
                 val parts = line.split("|", limit = 2)
                 val token = parts[0].trim(); val chatId = parts[1].trim()
                 if (token.isNotBlank() && chatId.isNotBlank()) token to chatId else null
-            }.toList()
+            }.distinct().toList()
         if (accounts.isEmpty()) return Result.failure()
 
         val sender = inputData.getString("sender").orEmpty()
@@ -32,10 +32,29 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
         val simSlot = inputData.getInt("sim_slot", -1)
         if (body.isBlank()) return Result.failure()
 
+        // sender-pattern|BOT_TOKEN|CHAT_ID|service-name; first matching rule wins.
+        val routes = prefs.getString("telegram_routes", "").orEmpty().lineSequence()
+            .map { it.trim() }.filter { it.isNotEmpty() && it.contains("|") }
+            .mapNotNull { line ->
+                val p = line.split("|", limit = 4)
+                if (p.size < 3) null else {
+                    val patterns = p[0].split(",", ";").map { it.trim() }.filter { it.isNotEmpty() }
+                    val token = p[1].trim()
+                    val chatId = p[2].trim()
+                    val label = p.getOrNull(3)?.trim().orEmpty()
+                    if (patterns.isEmpty() || token.isBlank() || chatId.isBlank()) null
+                    else Route(patterns, token, chatId, label)
+                }
+            }.toList()
+        val selected = if (routes.isEmpty()) accounts else {
+            routes.firstOrNull { route -> route.patterns.any { sender.contains(it, ignoreCase = true) } }
+                ?.let { listOf(it.token to it.chatId) } ?: listOf(accounts.first())
+        }
+
         val store = SmsReplyStore(applicationContext)
         val replyEnabled = prefs.getBoolean("reply_enabled", false)
         var anyFailed = false
-        for ((token, chatId) in accounts) {
+        for ((token, chatId) in selected) {
             try {
                 val replyNumber = if (replyEnabled) store.nextNumber(token, chatId) else null
                 val message = buildString {
@@ -58,7 +77,7 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
         return if (anyFailed) Result.retry() else Result.success()
     }
 
-    private fun sendMessage(token: String, chatId: String, message: String): Long? {
+    private data class Route(val patterns: List<String>, val token: String, val chatId: String, val label: String)\n\n    private fun sendMessage(token: String, chatId: String, message: String): Long? {
         val connection = URL("https://api.telegram.org/bot$token/sendMessage").openConnection() as HttpURLConnection
         return try {
             connection.requestMethod = "POST"; connection.connectTimeout = 15000; connection.readTimeout = 15000
