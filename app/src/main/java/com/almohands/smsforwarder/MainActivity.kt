@@ -393,6 +393,36 @@ class MainActivity : Activity() {
         }, lp(top = 8))
         content.addView(filterCard, lp(bottom = 12))
 
+        val routingCard = card()
+        routingCard.addView(label(tr("توجيه الرسائل إلى مجموعات مستقلة", "ROUTE SMS TO SEPARATE GROUPS"), 11, orange, true))
+        routingCard.addView(label(tr("اربط رقم المرسل أو اسمه بمجموعة Telegram محددة", "Map a sender number or name to a Telegram group"), 18, white, true), lp(top = 5))
+        routingCard.addView(label(tr("سطر لكل قاعدة: المرسل أو الاسم | BOT_TOKEN | CHAT_ID | اسم الخدمة. افصل عدة أنماط بفاصلة. أول قاعدة مطابقة تُستخدم، والرسائل غير المطابقة تذهب إلى أول وجهة محفوظة أعلاه (المجموعة العامة).", "One rule per line: sender or name | BOT_TOKEN | CHAT_ID | service name. Separate patterns with commas. First matching rule wins; unmatched messages go to the first destination above (the default group)."), 11, muted, false), lp(top = 7))
+        val routesInput = edit(tr("مثال:\\n783335553|BOT_TOKEN|CHAT_ID|783335553\\nالنجم|BOT_TOKEN|CHAT_ID|النجم\\nالامتياز|BOT_TOKEN|CHAT_ID|الامتياز\\nالكريمي|BOT_TOKEN|CHAT_ID|الكريمي", "Example:\\n783335553|BOT_TOKEN|CHAT_ID|783335553\\nAlNajm|BOT_TOKEN|CHAT_ID|AlNajm\\nImtiaz|BOT_TOKEN|CHAT_ID|Imtiaz\\nKuraimi|BOT_TOKEN|CHAT_ID|Kuraimi"), true).apply {
+            minLines = 4
+            maxLines = 9
+            setText(prefs.getString("telegram_routes", ""))
+        }
+        routingCard.addView(routesInput, LinearLayout.LayoutParams(-1, dp(170)).apply { topMargin = dp(9) })
+        routingCard.addView(primaryButton(tr("حفظ قواعد التوجيه", "Save routing rules")) {
+            val raw = routesInput.text.toString().trim()
+            val invalidRoute = raw.lineSequence().filter { it.isNotBlank() }.any { line ->
+                val p = line.split("|", limit = 4)
+                p.size < 3 || p[0].isBlank() || p[1].isBlank() || p[2].isBlank()
+            }
+            if (invalidRoute) {
+                Toast.makeText(this, tr("تحقق من الصيغة: المرسل|BOT_TOKEN|CHAT_ID|اسم الخدمة", "Check format: sender|BOT_TOKEN|CHAT_ID|service name"), Toast.LENGTH_LONG).show()
+            } else {
+                prefs.edit().putString("telegram_routes", raw).apply()
+                Toast.makeText(this, tr("تم حفظ قواعد التوجيه", "Routing rules saved"), Toast.LENGTH_SHORT).show()
+            }
+        }, lp(top = 10))
+        routingCard.addView(secondaryButton(tr("مسح القواعد والعودة للتوجيه العام", "Clear rules and use default routing")) {
+            prefs.edit().remove("telegram_routes").apply()
+            routesInput.setText("")
+            Toast.makeText(this, tr("ستصل الرسائل إلى الوجهات العامة", "Messages will use the default destinations"), Toast.LENGTH_SHORT).show()
+        }, lp(top = 8))
+        content.addView(routingCard, lp(bottom = 12))
+
         content.addView(actionRow("ⓘ", tr("كيف أحصل على BOT TOKEN و CHAT ID؟", "How do I get a BOT TOKEN and CHAT ID?"), tr("أنشئ بوتاً عبر BotFather ثم استخرج Chat ID", "Create a bot with BotFather, then get the chat ID")) {
             showHelp(tr("1. افتح Telegram وابحث عن @BotFather.\n2. أرسل /newbot واتبع التعليمات.\n3. احتفظ بالرمز السري BOT TOKEN.\n4. افتح البوت الجديد وأرسل /start.\n5. احصل على Chat ID باستخدام أداة موثوقة.", "1. Open Telegram and find @BotFather.\n2. Send /newbot and follow the steps.\n3. Keep the BOT TOKEN private.\n4. Open your bot and send /start.\n5. Obtain the Chat ID using a trusted method."))
         })
