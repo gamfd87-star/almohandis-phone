@@ -79,7 +79,9 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
         return if (anyFailed) Result.retry() else Result.success()
     }
 
-    private data class Route(val patterns: List<String>, val token: String, val chatId: String, val label: String)\n\n    private fun sendMessage(token: String, chatId: String, message: String): Long? {
+    private data class Route(val patterns: List<String>, val token: String, val chatId: String, val label: String)
+
+    private fun sendMessage(token: String, chatId: String, message: String): Long? {
         val connection = URL("https://api.telegram.org/bot$token/sendMessage").openConnection() as HttpURLConnection
         return try {
             connection.requestMethod = "POST"; connection.connectTimeout = 15000; connection.readTimeout = 15000
