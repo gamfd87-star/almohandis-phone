@@ -10,6 +10,7 @@ import android.telephony.SubscriptionManager
 import androidx.core.content.ContextCompat
 import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 
 class SmsReceiver : BroadcastReceiver() {
@@ -61,7 +62,11 @@ class SmsReceiver : BroadcastReceiver() {
             .putInt("subscription_id", subId)
             .putInt("sim_slot", slot)
             .build()
-        val request = OneTimeWorkRequestBuilder<TelegramForwardWorker>().setInputData(data).build()
+        val request = OneTimeWorkRequestBuilder<TelegramForwardWorker>()
+            .setInputData(data)
+            // Expedite delivery so Doze/battery idle does not defer SMS forwarding for long periods.
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .build()
         WorkManager.getInstance(context).enqueue(request)
     }
 
