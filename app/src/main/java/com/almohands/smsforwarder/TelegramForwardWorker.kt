@@ -15,7 +15,8 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
     override fun doWork(): Result {
         val context = applicationContext
         val prefs = context.getSharedPreferences("forwarder", Context.MODE_PRIVATE)
-        if (!prefs.getBoolean("enabled", false)) return Result.failure()
+        val historyId = inputData.getString("history_id").orEmpty()
+        if (!prefs.getBoolean("enabled", false)) { SmsHistoryStore.update(context, historyId, "disabled"); return Result.failure() }
 
         val sender = inputData.getString("sender").orEmpty()
         val body = inputData.getString("body").orEmpty()
@@ -23,6 +24,7 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
         val timestamp = inputData.getLong("timestamp", 0L)
         if (body.isBlank()) {
             prefs.edit().putString("last_forward_error", "وصل إشعار SMS لكن محتوى الرسالة فارغ").apply()
+            SmsHistoryStore.update(context, historyId, "failed")
             return Result.failure()
         }
 
@@ -61,6 +63,7 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
 
         if (targets.isEmpty()) {
             prefs.edit().putString("last_forward_error", "لا توجد مجموعات مفعّلة مرتبطة ببوت صحيح").apply()
+            SmsHistoryStore.update(context, historyId, "failed")
             return Result.failure()
         }
 
@@ -86,15 +89,18 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
         }
 
         if (sent > 0) {
+            SmsHistoryStore.update(context, historyId, "sent")
             prefs.edit().putLong("last_forward_success_at", System.currentTimeMillis())
                 .putString("last_forward_success_sender", sender)
                 .putInt("last_forward_success_targets", sent)
                 .apply()
         }
         if (errors.isNotEmpty()) {
+            if (sent == 0) SmsHistoryStore.update(context, historyId, "failed")
             prefs.edit().putString("last_forward_error", errors.joinToString("\n")).apply()
             return if (sent == 0) Result.retry() else Result.success()
         }
+        SmsHistoryStore.update(context, historyId, "sent")
         prefs.edit().remove("last_forward_error").apply()
         return Result.success()
     }
