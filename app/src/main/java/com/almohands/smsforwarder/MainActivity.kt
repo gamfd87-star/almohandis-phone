@@ -415,7 +415,7 @@ class MainActivity : Activity() {
             }.show()
     }
 
-    private fun showGroupDialog(existing: TelegramGroup?) {
+    private fun showGroupDialog(existing: TelegramGroup?, preferredBotId: String? = null) {
         val bots = TelegramConfigStore.bots(this)
         if (bots.isEmpty()) { showHelp(tr("أضف بوتاً أولاً، ثم أضف المجموعة واربطها به.", "Add a bot first, then create and link a group.")); return }
         val name = edit(tr("اسم المجموعة", "Group name"), false).apply { setText(existing?.name.orEmpty()) }
@@ -427,7 +427,7 @@ class MainActivity : Activity() {
         }
         val botSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, bots.map { it.name })
-            setSelection((bots.indexOfFirst { it.id == existing?.botId }).coerceAtLeast(0))
+            setSelection((bots.indexOfFirst { it.id == (existing?.botId ?: preferredBotId) }).coerceAtLeast(0))
         }
         val mainCheck = CheckBox(this).apply { text = tr("مجموعة عامة: تستقبل كل الرسائل", "Main group: receive every SMS"); setTextColor(white); isChecked = existing?.isMain ?: false }
         val enabledCheck = CheckBox(this).apply { text = tr("المجموعة مفعّلة", "Group enabled"); setTextColor(white); isChecked = existing?.enabled ?: true }
