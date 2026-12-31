@@ -48,8 +48,17 @@ class SmsReceiver : BroadcastReceiver() {
         val data = Data.Builder().putString("sender", sender).putString("body", body)
             .putString("sim_label", simLabel).putLong("timestamp", timestamp)
             .putInt("subscription_id", subId).putInt("sim_slot", slot).putString("history_id", historyId).build()
-        val request = OneTimeWorkRequestBuilder<TelegramForwardWorker>().setInputData(data)
-            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST).build()
+        val request = OneTimeWorkRequestBuilder<TelegramForwardWorker>()
+            .setInputData(data)
+            .setConstraints(
+                androidx.work.Constraints.Builder()
+                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                    .build()
+            )
+            // Keep retries short and predictable when Telegram or the network is temporarily unavailable.
+            .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR, 10, java.util.concurrent.TimeUnit.SECONDS)
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .build()
         WorkManager.getInstance(context).enqueue(request)
     }
     private fun resolveSlot(context: Context, subId: Int): Int {
