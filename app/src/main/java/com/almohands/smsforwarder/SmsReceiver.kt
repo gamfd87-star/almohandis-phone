@@ -35,12 +35,12 @@ class SmsReceiver : BroadcastReceiver() {
             2 -> if (slot != 1) { SmsHistoryStore.update(context, historyId, "filtered_sim"); return }
         }
         if (prefs.getBoolean("sender_filter_enabled", false)) {
-            val allowed = prefs.getString("allowed_senders", "").orEmpty().split(',', '\\n', ';').map { it.trim() }.filter { it.isNotEmpty() }
+            val allowed = prefs.getString("allowed_senders", "").orEmpty().split(',', '\n', ';').map { it.trim() }.filter { it.isNotEmpty() }
             if (allowed.isEmpty() || allowed.none { sender.trim().contains(it, ignoreCase = true) }) {
                 SmsHistoryStore.update(context, historyId, "filtered_sender"); return
             }
         }
-        val keywords = prefs.getString("keywords", "").orEmpty().split(',', ';', '\\n').map { it.trim() }.filter { it.isNotEmpty() }
+        val keywords = prefs.getString("keywords", "").orEmpty().split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
         if (keywords.isNotEmpty() && keywords.none { body.contains(it, ignoreCase = true) }) {
             SmsHistoryStore.update(context, historyId, "filtered_keyword"); return
         }
