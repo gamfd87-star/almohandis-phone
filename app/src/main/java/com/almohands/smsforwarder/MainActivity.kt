@@ -367,6 +367,19 @@ class MainActivity : Activity() {
         }
         filterCard.addView(senderInput, LinearLayout.LayoutParams(-1, dp(105)).apply { topMargin = dp(8) })
         filterCard.addView(primaryButton(tr("حفظ قائمة المرسلين", "Save sender list")) { saveSenderFilter() }, lp(top = 12))
+        filterCard.addView(label(tr("فلترة حسب محتوى الرسالة", "FILTER BY MESSAGE CONTENT"), 11, orange, true), lp(top = 14))
+        filterCard.addView(label(tr("اترك الحقل فارغاً لاستقبال كل المحتوى. إذا أضفت كلمات، تُحوّل الرسائل التي تحتوي على واحدة منها فقط.", "Leave empty to accept any content. When keywords are added, only messages containing at least one are forwarded."), 12, muted, false), lp(top = 5))
+        keywordInput = edit(tr("مثال: رمز التحقق، OTP، تم إيداع", "Example: verification code, OTP, deposit"), true).apply {
+            minLines = 2; maxLines = 4
+            setText(prefs.getString("keywords", ""))
+        }
+        filterCard.addView(keywordInput, LinearLayout.LayoutParams(-1, dp(86)).apply { topMargin = dp(8) })
+        filterCard.addView(primaryButton(tr("حفظ كلمات الفلترة", "Save keyword filter")) {
+            val words = keywordInput.text.toString().split(',', ';', '\n')
+                .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            prefs.edit().putString("keywords", words.joinToString(",")).apply()
+            Toast.makeText(this, tr("تم حفظ فلترة المحتوى", "Content filter saved"), Toast.LENGTH_SHORT).show()
+        }, lp(top = 8))
         filterCard.addView(secondaryButton(tr("تحويل جميع الرسائل", "Forward all messages")) {
             prefs.edit().putBoolean("sender_filter_enabled", false).apply()
             senderSwitch.isChecked = false
@@ -508,22 +521,65 @@ class MainActivity : Activity() {
     }
 
     private fun activityPage() {
-        content.addView(sectionHeader(tr("مراقبة الخدمة", "SERVICE MONITORING"), tr("مركز متابعة الرسائل والتحويلات", "Monitor messages and forwarding")), lp(bottom = 10))
-        val card = card()
-        card.addView(label(tr("سجل الرسائل", "MESSAGE ACTIVITY"), 11, orange, true))
-        val receivedAt = prefs.getLong("last_sms_received_at", 0L)
-        val sentAt = prefs.getLong("last_forward_success_at", 0L)
-        val lastSender = prefs.getString("last_sms_sender", "—").orEmpty()
-        val lastError = prefs.getString("last_forward_error", null)
-        card.addView(label(tr("آخر رسالة SMS مستلمة: ", "Last SMS received: ") + if (receivedAt > 0L) Date(receivedAt).toString() else tr("لا يوجد", "None"), 13, white, true), lp(top = 9))
-        card.addView(label(tr("رقم المرسل: ", "Sender: ") + lastSender, 12, muted, false), lp(top = 5))
-        card.addView(label(tr("آخر تحويل ناجح: ", "Last successful forward: ") + if (sentAt > 0L) Date(sentAt).toString() else tr("لا يوجد", "None"), 12, muted, false), lp(top = 5))
-        card.addView(label(tr("نتيجة Telegram: ", "Telegram result: ") + (lastError ?: tr("لا توجد أخطاء مسجلة", "No recorded errors")), 12, if (lastError.isNullOrBlank()) muted else orange, false), lp(top = 7))
-        card.addView(label(tr("إذا استلم الهاتف الرسالة ولم تصل إلى المجموعة، راجع نتيجة Telegram أعلاه ثم استخدم زر اختبار اتصال البوت في صفحة الوجهات.", "If the phone received the SMS but the group did not, check the Telegram result above and use Test Telegram bot connection on the Destinations page."), 11, muted, false), lp(top = 7))
-        content.addView(card, lp(bottom = 12))
-        content.addView(actionRow("↻", tr("تحديث العرض", "Refresh view"), tr("إعادة تحميل حالة الإعدادات", "Reload current settings")) { showPage(3) })
+        content.addView(sectionHeader(tr("سجل الرسائل", "MESSAGE HISTORY"), tr("سجل محفوظ على الهاتف دون الحاجة إلى خادم", "History stored locally on this phone; no server required")), lp(bottom = 10))
+        val records = SmsHistoryStore.all(this)
+        val sent = records.count { it.status == "sent" }
+        val failed = records.count { it.status == "failed" }
+        val filtered = records.count { it.status.startsWith("filtered") || it.status == "disabled" }
+        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        stats.addView(metricCard("01", tr("الإجمالي", "Total"), records.size.toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
+        stats.addView(metricCard("02", tr("تم التحويل", "Forwarded"), sent.toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { marginHorizontal = dp(4) })
+        stats.addView(metricCard("03", tr("لم تُحوّل", "Not forwarded"), (failed + filtered).toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
+        content.addView(stats, lp(bottom = 12))
+        val search = edit(tr("ابحث بالمرسل أو نص الرسالة...", "Search sender or message text..."), false)
+        content.addView(search, lp(bottom = 8))
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(list)
+        val render: (String) -> Unit = { query ->
+            list.removeAllViews()
+            val items = SmsHistoryStore.all(this).filter { query.isBlank() || it.sender.contains(query, true) || it.body.contains(query, true) || statusLabel(it.status).contains(query, true) }
+            if (items.isEmpty()) {
+                list.addView(card().apply { addView(label(tr("لا توجد رسائل مطابقة.", "No matching messages."), 13, muted, false)) })
+            } else items.forEach { item ->
+                val row = card()
+                row.addView(rowOf(label(item.sender.ifBlank { tr("مرسل غير معروف", "Unknown sender") }, 14, white, true), label(statusLabel(item.status), 11, statusColor(item.status), true)))
+                row.addView(label(item.body, 13, white, false), lp(top = 8))
+                row.addView(label("${item.simLabel}  •  ${Date(item.timestamp).toLocaleString()}", 10, muted, false), lp(top = 7))
+                list.addView(row, lp(bottom = 8))
+            }
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { render(s?.toString().orEmpty()) }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        render("")
+        content.addView(secondaryButton(tr("مسح سجل الرسائل", "Clear message history")) {
+            android.app.AlertDialog.Builder(this).setTitle(tr("مسح السجل؟", "Clear history?"))
+                .setMessage(tr("سيتم حذف سجل الرسائل المحفوظ على هذا الهاتف فقط.", "This removes only the message history stored on this phone."))
+                .setNegativeButton(tr("إلغاء", "Cancel"), null)
+                .setPositiveButton(tr("مسح", "Clear")) { _, _ -> SmsHistoryStore.clear(this); showPage(3) }.show()
+        }, lp(top = 8))
+        content.addView(label(tr("يُحفظ آخر 200 سجل على الجهاز. حذف السجل لا يحذف الرسائل الأصلية من تطبيق الرسائل ولا من Telegram.", "The latest 200 records are kept on this device. Clearing this history does not delete original SMS or Telegram messages."), 11, muted, false), lp(top = 8))
     }
 
+    private fun statusLabel(status: String): String = when (status) {
+        "sent" -> tr("تم التحويل", "Forwarded")
+        "sending" -> tr("قيد الإرسال", "Sending")
+        "failed" -> tr("فشل التحويل", "Failed")
+        "disabled" -> tr("التحويل متوقف", "Forwarding disabled")
+        "filtered_sim" -> tr("مستبعد حسب الشريحة", "Filtered by SIM")
+        "filtered_sender" -> tr("مستبعد حسب المرسل", "Filtered by sender")
+        "filtered_keyword" -> tr("مستبعد حسب المحتوى", "Filtered by content")
+        else -> tr("مستلم", "Received")
+    }
+
+    private fun statusColor(status: String): Int = when (status) {
+        "sent" -> Color.rgb(65, 190, 125)
+        "failed" -> orange
+        "sending" -> Color.rgb(80, 160, 230)
+        else -> muted
+    }
     private fun morePage() {
         content.addView(sectionHeader(tr("الإعدادات العامة", "GENERAL SETTINGS"), tr("تخصيص تجربة التطبيق", "Customize your app experience")), lp(bottom = 10))
         val lang = card()
