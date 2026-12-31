@@ -273,7 +273,7 @@ class MainActivity : Activity() {
         val intro = card()
         intro.addView(label(tr("إدارة البوتات والمجموعات", "BOTS & GROUPS"), 11, orange, true))
         intro.addView(label(tr("كل معلومة في خانة مستقلة", "Separate fields for every setting"), 19, white, true), lp(top = 5))
-        intro.addView(label(tr("أضف البوت مرة واحدة، ثم اربطه بعدة مجموعات. يمكن إرسال الرسالة إلى المجموعة العامة ومجموعة الخدمة معاً.", "Add a bot once and link it to multiple groups. A message can go to the main group and matching service groups."), 12, muted, false), lp(top = 6))
+        intro.addView(label(tr("تُوجَّه كل رسالة إلى مجموعة الخدمة المطابقة لاسم المرسل فقط. تُستخدم المجموعة العامة عند عدم وجود تطابق، ولا تُرسل الرسالة إلى عدة مجموعات.", "Each SMS is routed to only the service group whose sender pattern exactly matches the sender ID. The main group is used only when no service matches."), 12, muted, false), lp(top = 6))
         content.addView(intro, lp(bottom = 12))
 
         val botCard = card()
