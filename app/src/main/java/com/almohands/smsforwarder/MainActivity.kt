@@ -22,6 +22,8 @@ import java.util.concurrent.TimeUnit
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import org.json.JSONObject
+import org.json.JSONArray
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("forwarder", Context.MODE_PRIVATE) }
@@ -44,6 +46,9 @@ class MainActivity : Activity() {
     private lateinit var keywordInput: EditText
     private lateinit var simSpinner: Spinner
 
+    private val BACKUP_CREATE_REQUEST = 7101
+    private val BACKUP_RESTORE_REQUEST = 7102
+    private val BACKUP_MIME = "application/json"
     private val ar get() = language == "ar"
     private fun tr(a: String, e: String) = if (ar) a else e
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -656,8 +661,144 @@ class MainActivity : Activity() {
         appearance.addView(themeRow, lp(top = 10))
         content.addView(appearance, lp(bottom = 12))
         content.addView(actionRow("ⓘ", tr("عن المهندس فون", "About Almohands Phone"), tr("هوية الشركة ومعلومات التطبيق", "Company identity and app information")) { showAbout() }, lp(bottom = 8))
+        val backupCard = card()
+        backupCard.addView(label(tr("النسخ الاحتياطي والاستعادة", "BACKUP & RESTORE"), 11, orange, true))
+        backupCard.addView(label(tr("احتفظ بإعداداتك عند الانتقال إلى نسخة أو هاتف آخر", "Keep settings when moving to another version or phone"), 18, white, true), lp(top = 5))
+        backupCard.addView(label(tr("يحفظ البوتات والمجموعات والفلاتر والتفضيلات وسجل الرسائل المحلي. يعاد تشفير رموز البوتات على الجهاز الجديد.", "Includes bots, groups, filters, preferences and local SMS history. Bot tokens are re-encrypted on the new device."), 12, muted, false), lp(top = 7))
+        backupCard.addView(primaryButton(tr("إنشاء نسخة احتياطية الآن", "Create backup now")) { createBackupFile() }, lp(top = 11))
+        backupCard.addView(secondaryButton(tr("استعادة من نسخة احتياطية", "Restore from backup")) { chooseBackupFile() }, lp(top = 7))
+        backupCard.addView(label(tr("تنبيه: ملف النسخة يحتوي رموز البوتات. احفظه بأمان ولا تشاركه. الاستعادة تستبدل الإعدادات الحالية بعد تأكيدك.", "Warning: the backup contains bot tokens. Keep it private. Restoring replaces current settings after confirmation."), 10, muted, false), lp(top = 9))
+        content.addView(backupCard, lp(bottom = 12))
         content.addView(actionRow("♧", tr("الخصوصية والأمان", "Privacy and security"), tr("تعرف على طريقة معالجة الرسائل", "Learn how messages are handled")) { showHelp(tr("تتم معالجة الرسائل على هاتفك ثم إرسالها إلى وجهات Telegram التي تضيفها. قد تتضمن الرسائل بيانات حساسة؛ أضف وجهات تثق بها فقط. لا تشارك BOT TOKEN مع أحد.", "Messages are processed on your phone and sent to the Telegram destinations you configure. SMS may contain sensitive data; only add trusted destinations. Never share your BOT TOKEN.")) }, lp(bottom = 8))
                 content.addView(brandFooter(), lp(top = 12))
+    }
+
+    private var backupPayload: String? = null
+    private var pendingRestore: JSONObject? = null
+
+    private fun createBackupFile() {
+        try {
+            val root = JSONObject().put("format", "almohands-phone-backup").put("version", 1).put("createdAt", System.currentTimeMillis())
+            val settings = JSONObject()
+            prefs.all.forEach { (key, value) ->
+                if (key == "telegram_config_v2") return@forEach
+                when (value) {
+                    is String -> settings.put(key, JSONObject().put("type", "string").put("value", value))
+                    is Boolean -> settings.put(key, JSONObject().put("type", "boolean").put("value", value))
+                    is Int -> settings.put(key, JSONObject().put("type", "int").put("value", value))
+                    is Long -> settings.put(key, JSONObject().put("type", "long").put("value", value))
+                    is Float -> settings.put(key, JSONObject().put("type", "float").put("value", value.toDouble()))
+                    is Set<*> -> settings.put(key, JSONObject().put("type", "strings").put("value", JSONArray(value.filterIsInstance<String>())))
+                }
+            }
+            root.put("settings", settings)
+            val bots = JSONArray()
+            TelegramConfigStore.bots(this).forEach { b -> bots.put(JSONObject().put("id", b.id).put("name", b.name).put("token", b.token)) }
+            val groups = JSONArray()
+            TelegramConfigStore.groups(this).forEach { g ->
+                groups.put(JSONObject().put("id", g.id).put("name", g.name).put("link", g.link).put("chatId", g.chatId)
+                    .put("botId", g.botId).put("service", g.service).put("patterns", g.patterns)
+                    .put("enabled", g.enabled).put("isMain", g.isMain))
+            }
+            root.put("bots", bots).put("groups", groups)
+            backupPayload = root.toString(2)
+            val intent = android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                type = BACKUP_MIME
+                putExtra(android.content.Intent.EXTRA_TITLE, "almohands-phone-backup-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())}.json")
+            }
+            startActivityForResult(intent, BACKUP_CREATE_REQUEST)
+        } catch (e: Exception) {
+            Toast.makeText(this, tr("تعذر تجهيز النسخة: ", "Could not prepare backup: ") + (e.message ?: ""), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun chooseBackupFile() {
+        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(android.content.Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/json"))
+        }
+        startActivityForResult(intent, BACKUP_RESTORE_REQUEST)
+    }
+
+    @Deprecated("Deprecated for compatibility with older Android versions")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data?.data == null) return
+        val uri = data.data!!
+        if (requestCode == BACKUP_CREATE_REQUEST) {
+            try {
+                val payload = backupPayload ?: return
+                contentResolver.openOutputStream(uri)?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                    ?: throw IllegalStateException("Cannot open backup destination")
+                backupPayload = null
+                Toast.makeText(this, tr("تم إنشاء النسخة الاحتياطية بنجاح", "Backup created successfully"), Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, tr("فشل حفظ النسخة: ", "Backup save failed: ") + (e.message ?: ""), Toast.LENGTH_LONG).show()
+            }
+        } else if (requestCode == BACKUP_RESTORE_REQUEST) {
+            try {
+                val raw = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                    ?: throw IllegalStateException("Cannot read selected file")
+                val parsed = JSONObject(raw)
+                if (parsed.optString("format") != "almohands-phone-backup" || parsed.optInt("version") != 1)
+                    throw IllegalArgumentException(tr("هذا ليس ملف نسخة احتياطية معتمداً.", "Unsupported backup file."))
+                pendingRestore = parsed
+                android.app.AlertDialog.Builder(this)
+                    .setTitle(tr("تأكيد الاستعادة", "Confirm restore"))
+                    .setMessage(tr("سيتم استبدال الإعدادات الحالية بالنسخة المختارة، بما فيها البوتات والمجموعات والفلاتر والسجل. هل تريد المتابعة؟", "Current settings will be replaced by the selected backup, including bots, groups, filters and history. Continue?"))
+                    .setNegativeButton(tr("إلغاء", "Cancel"), null)
+                    .setPositiveButton(tr("استعادة", "Restore")) { _, _ ->
+                        pendingRestore?.let { restoreBackup(it) }
+                        pendingRestore = null
+                    }.show()
+            } catch (e: Exception) {
+                Toast.makeText(this, tr("تعذر قراءة النسخة: ", "Could not read backup: ") + (e.message ?: ""), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun restoreBackup(root: JSONObject) {
+        try {
+            val settings = root.getJSONObject("settings")
+            val botsArray = root.optJSONArray("bots") ?: JSONArray()
+            val groupsArray = root.optJSONArray("groups") ?: JSONArray()
+            val bots = (0 until botsArray.length()).map { i ->
+                val b = botsArray.getJSONObject(i)
+                TelegramBot(b.optString("id"), b.optString("name"), b.optString("token"))
+            }
+            val groups = (0 until groupsArray.length()).map { i ->
+                val g = groupsArray.getJSONObject(i)
+                TelegramGroup(g.optString("id"), g.optString("name"), g.optString("link"), g.optString("chatId"),
+                    g.optString("botId"), g.optString("service"), g.optString("patterns"),
+                    g.optBoolean("enabled", true), g.optBoolean("isMain", false))
+            }
+            val editor = prefs.edit().clear()
+            settings.keys().forEach { key ->
+                val entry = settings.getJSONObject(key)
+                val value = entry.opt("value")
+                when (entry.optString("type")) {
+                    "string" -> editor.putString(key, value as? String ?: "")
+                    "boolean" -> editor.putBoolean(key, value as? Boolean ?: false)
+                    "int" -> editor.putInt(key, (value as? Number)?.toInt() ?: 0)
+                    "long" -> editor.putLong(key, (value as? Number)?.toLong() ?: 0L)
+                    "float" -> editor.putFloat(key, (value as? Number)?.toFloat() ?: 0f)
+                    "strings" -> {
+                        val arr = entry.optJSONArray("value") ?: JSONArray()
+                        editor.putStringSet(key, (0 until arr.length()).map { arr.optString(it) }.toSet())
+                    }
+                }
+            }
+            editor.putBoolean("enabled", false)
+            if (!editor.commit()) throw IllegalStateException("Could not save preferences")
+            TelegramConfigStore.save(this, bots, groups)
+            Toast.makeText(this, tr("تمت الاستعادة. راجع الصلاحيات ثم شغّل التحويل يدوياً.", "Backup restored. Review permissions, then enable forwarding manually."), Toast.LENGTH_LONG).show()
+            buildShell()
+            showPage(4)
+        } catch (e: Exception) {
+            Toast.makeText(this, tr("فشلت الاستعادة: ", "Restore failed: ") + (e.message ?: ""), Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun refreshLicenseStatus() {
