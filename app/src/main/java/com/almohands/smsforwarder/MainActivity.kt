@@ -66,7 +66,7 @@ class MainActivity : Activity() {
 
     private fun buildShell() {
         window.statusBarColor = bg
-        window.navigationBarColor = bg
+        window.navigationBarColor = panel
         if (android.os.Build.VERSION.SDK_INT >= 23) {
             @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = if (isDark) 0 else
@@ -77,28 +77,37 @@ class MainActivity : Activity() {
             setBackgroundColor(bg)
             layoutDirection = if (ar) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         }
+
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(20), dp(14), dp(20), dp(12))
+            setPadding(dp(17), dp(12), dp(17), dp(12))
+            background = rounded(panel, 22).apply {
+                setStroke(dp(1), if (isDark) Color.rgb(39, 49, 65) else Color.rgb(226, 231, 238))
+            }
         }
         val mark = ImageView(this).apply {
             setImageResource(R.drawable.logo)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "المهندس فون لخدمات الاتصالات – تحويل الرسائل"
         }
-        header.addView(mark, LinearLayout.LayoutParams(dp(58), dp(58)))
-        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(11), 0, dp(8), 0) }
-        brand.addView(label("المهندس فون", 18, white, true))
-        brand.addView(label(tr("حلول اتصالات بذكاء", "SMART TELECOM SOLUTIONS"), 10, muted, true))
+        header.addView(mark, LinearLayout.LayoutParams(dp(49), dp(49)))
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(11), 0, dp(8), 0)
+        }
+        brand.addView(label("المهندس فون", 17, white, true))
+        brand.addView(label(tr("مركز تحويل الرسائل الذكي", "SMART SMS CENTER"), 9, muted, true), lp(top = 3))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+
         val languageButton = TextView(this).apply {
             text = if (ar) "EN" else "ع"
             gravity = Gravity.CENTER
-            textSize = 13f
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
             setTextColor(orange)
-            setPadding(dp(13), dp(8), dp(13), dp(8))
-            background = rounded(panel2, 30)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = rounded(panel2, 12)
             setOnClickListener {
                 language = if (ar) "en" else "ar"
                 prefs.edit().putString("language", language).apply()
@@ -110,10 +119,9 @@ class MainActivity : Activity() {
         val themeButton = TextView(this).apply {
             text = if (isDark) "☀" else "☾"
             gravity = Gravity.CENTER
-            textSize = 19f
+            textSize = 18f
             setTextColor(orange)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = rounded(panel2, 30)
+            background = rounded(panel2, 12)
             setOnClickListener {
                 isDark = !isDark
                 prefs.edit().putBoolean("dark_mode", isDark).apply()
@@ -121,25 +129,27 @@ class MainActivity : Activity() {
                 showPage(page)
             }
         }
-        header.addView(themeButton, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(8) })
-        header.background = rounded(panel, 22)
+        header.addView(themeButton, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(7) })
         root.addView(header, LinearLayout.LayoutParams(-1, -2).apply {
-            setMargins(dp(16), dp(12), dp(16), dp(8))
+            setMargins(dp(15), dp(10), dp(15), dp(13))
         })
 
         val titleWrap = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(4), dp(20), dp(12))
+            setPadding(dp(4), dp(1), dp(4), dp(13))
         }
-        pageTitle = label("", 23, white, true)
+        pageTitle = label("", 24, white, true)
         titleWrap.addView(pageTitle)
-        titleWrap.addView(label(tr("إدارة تحويل الرسائل النصية", "SMS forwarding management"), 12, muted, false), lp(top = 3))
-        root.addView(titleWrap)
+        titleWrap.addView(label(tr("تحكّم كامل برسائلك ووجهاتك", "Your messages. Your destinations. Your control."), 11, muted, false), lp(top = 4))
+        root.addView(titleWrap, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(17), 0, dp(17), 0)
+        })
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            setPadding(dp(16), 0, dp(16), dp(16))
+            setPadding(dp(15), 0, dp(15), dp(15))
+            overScrollMode = View.OVER_SCROLL_NEVER
         }
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(content)
@@ -148,14 +158,16 @@ class MainActivity : Activity() {
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(5), dp(8), dp(5), dp(10))
-            background = roundedTop(panel, 20)
+            setPadding(dp(8), dp(9), dp(8), dp(10))
+            background = roundedTop(panel, 22).apply {
+                setStroke(dp(1), if (isDark) Color.rgb(39, 49, 65) else Color.rgb(226, 231, 238))
+            }
         }
         val navs = listOf(
             Pair("⌂", tr("الرئيسية", "Home")),
             Pair("◎", tr("الوجهات", "Destinations")),
             Pair("▣", tr("الشرائح", "SIMs")),
-            Pair("≡", tr("السجل", "Activity")),
+            Pair("≡", tr("السجل", "History")),
             Pair("⚙", tr("المزيد", "More"))
         )
         navs.forEachIndexed { index, item ->
@@ -163,11 +175,11 @@ class MainActivity : Activity() {
             val tab = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(4), dp(7), dp(4), dp(6))
-                if (selected) background = rounded(panel2, 14)
+                setPadding(dp(5), dp(8), dp(5), dp(7))
+                if (selected) background = rounded(if (isDark) Color.rgb(57, 40, 28) else Color.rgb(255, 239, 222), 15)
                 setOnClickListener { showPage(index) }
             }
-            tab.addView(label(item.first, 21, if (selected) orange else muted, true).apply { gravity = Gravity.CENTER })
+            tab.addView(label(item.first, 20, if (selected) orange else muted, true).apply { gravity = Gravity.CENTER })
             tab.addView(label(item.second, 10, if (selected) orange else muted, selected).apply { gravity = Gravity.CENTER }, lp(top = 2))
             nav.addView(tab, LinearLayout.LayoutParams(0, -2, 1f))
         }
@@ -219,41 +231,86 @@ class MainActivity : Activity() {
 
     private fun homePage() {
         val active = prefs.getBoolean("enabled", false)
-        val hero = card(true)
-        hero.addView(rowOf(label("ALMOHANDS  /  SMART MESSAGING", 10, orange, true),
-            label(if (active) tr("● الخدمة نشطة", "● SERVICE ON") else tr("● الخدمة متوقفة", "● SERVICE OFF"), 11, if (active) Color.rgb(92, 214, 145) else orange, true)))
-        hero.addView(label(tr("مرحباً بك في", "WELCOME TO"), 12, muted, true), lp(top = 20))
-        hero.addView(label(tr("المهندس فون", "ALMOHANDS PHONE"), 29, white, true), lp(top = 2))
-        hero.addView(label(tr("مركزك الذكي لإدارة الرسائل النصية وتحويلها إلى Telegram بكل سهولة.", "Your smart center for managing SMS and forwarding them to Telegram."), 13, muted, false), lp(top = 7, bottom = 16))
+        val hero = card(true).apply { setPadding(dp(19), dp(19), dp(19), dp(19)) }
+        hero.addView(rowOf(
+            label("ALMOHANDS  /  MESSAGING", 10, orange, true),
+            label(if (active) tr("● يعمل الآن", "● RUNNING") else tr("● متوقف", "● STOPPED"), 11,
+                if (active) Color.rgb(74, 205, 137) else muted, true)
+        ))
+        hero.addView(label(tr("مرحباً بك 👋", "Welcome back 👋"), 13, muted, true), lp(top = 19))
+        hero.addView(label(tr("مركزك لإدارة الرسائل", "Your messaging hub"), 23, white, true), lp(top = 5))
+        hero.addView(label(
+            tr("استقبل رسائل SMS وحوّلها تلقائياً إلى مجموعات Telegram التي تحددها.",
+                "Receive SMS and automatically forward them to your selected Telegram groups."),
+            12, muted, false
+        ), lp(top = 7, bottom = 17))
+
+        val control = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(13), dp(10), dp(13), dp(10))
+            background = rounded(if (isDark) Color.rgb(18, 25, 35) else Color.rgb(255, 255, 255), 15)
+        }
+        val controlText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        controlText.addView(label(tr("التحويل التلقائي", "Automatic forwarding"), 14, white, true))
+        controlText.addView(label(
+            if (active) tr("استقبال وتحويل الرسائل مفعّل", "Message forwarding is enabled")
+            else tr("شغّل الخدمة لبدء التحويل", "Turn on to start forwarding"),
+            10, muted, false
+        ), lp(top = 3))
+        control.addView(controlText, LinearLayout.LayoutParams(0, -2, 1f))
         masterSwitch = Switch(this).apply {
-            text = tr("تشغيل تحويل الرسائل تلقائياً", "Enable automatic SMS forwarding")
-            textSize = 14f; setTextColor(white); isChecked = active
-            thumbTintList = android.content.res.ColorStateList.valueOf(white); trackTintList = android.content.res.ColorStateList.valueOf(orange)
+            text = ""
+            isChecked = active
+            thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+            trackTintList = android.content.res.ColorStateList.valueOf(orange)
             setOnCheckedChangeListener { _, checked ->
-                if (!checked) { prefs.edit().putBoolean("enabled", false).apply(); showPage(0); return@setOnCheckedChangeListener }
+                if (!checked) {
+                    prefs.edit().putBoolean("enabled", false).apply()
+                    showPage(0)
+                    return@setOnCheckedChangeListener
+                }
                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECEIVE_SMS) != PackageManager.PERMISSION_GRANTED) {
-                    isChecked = false; requestPermissionsIfNeeded()
+                    isChecked = false
+                    requestPermissionsIfNeeded()
                     Toast.makeText(this@MainActivity, tr("اسمح للتطبيق باستقبال الرسائل أولاً.", "Allow SMS permission first."), Toast.LENGTH_LONG).show()
                     return@setOnCheckedChangeListener
                 }
-                val has = TelegramConfigStore.hasConfiguredDestination(this@MainActivity)
-                if (!has) { isChecked = false; Toast.makeText(this@MainActivity, tr("أضف وجهة Telegram أولاً", "Add a Telegram destination first"), Toast.LENGTH_LONG).show(); return@setOnCheckedChangeListener }
+                if (!TelegramConfigStore.hasConfiguredDestination(this@MainActivity)) {
+                    isChecked = false
+                    Toast.makeText(this@MainActivity, tr("أضف وجهة Telegram أولاً", "Add a Telegram destination first"), Toast.LENGTH_LONG).show()
+                    return@setOnCheckedChangeListener
+                }
                 prefs.edit().putBoolean("enabled", true).apply()
                 Toast.makeText(this@MainActivity, tr("تم تشغيل خدمة التحويل", "Forwarding service started"), Toast.LENGTH_SHORT).show()
                 showPage(0)
             }
         }
-        hero.addView(masterSwitch)
+        control.addView(masterSwitch)
+        hero.addView(control)
         content.addView(hero, lp(bottom = 14))
+
+        content.addView(sectionHeader(tr("نظرة عامة", "OVERVIEW"),
+            tr("حالة منصتك في لمحة", "Your service at a glance")), lp(bottom = 9))
         val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        stats.addView(metricCard("01", tr("وجهات Telegram", "Telegram destinations"), destinationCount().toString() + tr(" محفوظة", " saved")), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
-        stats.addView(metricCard("02", tr("حالة التحويل", "Forwarding status"), if (prefs.getString("last_forward_error", null).isNullOrBlank()) tr("جاهز", "Ready") else tr("يحتاج فحصاً", "Needs attention")), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
-        content.addView(stats, lp(bottom = 14))
-        content.addView(sectionHeader(tr("إدارة التطبيق", "APP MANAGEMENT"), tr("كل الإعدادات في مكان واحد", "Everything in one place")), lp(bottom = 10))
-        content.addView(actionRow("◎", tr("وجهات Telegram", "Telegram destinations"), tr("إدارة البوتات ومعرّفات المجموعات", "Manage bots and group IDs")) { showPage(1) }, lp(bottom = 8))
-        content.addView(actionRow("▣", tr("مصادر الرسائل والشرائح", "SMS sources and SIMs"), tr("تحديد الشريحة والمرسلين المسموحين", "Choose SIMs and allowed senders")) { showPage(2) }, lp(bottom = 8))
-        content.addView(actionRow("≡", tr("سجل النشاط", "Activity history"), tr("متابعة إعدادات الخدمة", "Review service status")) { showPage(3) }, lp(bottom = 8))
-        content.addView(brandFooter(), lp(top = 8, bottom = 12))
+        stats.addView(metricCard("01", tr("وجهات نشطة", "Active destinations"),
+            destinationCount().toString() + tr(" مجموعة", " groups")),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(5) })
+        stats.addView(metricCard("02", tr("حالة النظام", "System status"),
+            if (prefs.getString("last_forward_error", null).isNullOrBlank()) tr("جاهز للعمل", "Ready")
+            else tr("يتطلب المراجعة", "Check needed")),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) })
+        content.addView(stats, lp(bottom = 17))
+
+        content.addView(sectionHeader(tr("اختصارات سريعة", "QUICK ACCESS"),
+            tr("انتقل مباشرة إلى أدوات الإدارة", "Go straight to management tools")), lp(bottom = 9))
+        content.addView(actionRow("◎", tr("بوتات ومجموعات Telegram", "Telegram bots & groups"),
+            tr("إضافة الوجهات وضبط التوجيه", "Add destinations and routing rules")) { showPage(1) }, lp(bottom = 8))
+        content.addView(actionRow("▣", tr("الشرائح والمرسلون", "SIMs & senders"),
+            tr("إعداد مصادر الرسائل والفلاتر", "Configure message sources and filters")) { showPage(2) }, lp(bottom = 8))
+        content.addView(actionRow("≡", tr("سجل الرسائل", "Message history"),
+            tr("راجع الرسائل ونتيجة التحويل", "Review messages and delivery status")) { showPage(3) }, lp(bottom = 8))
+        content.addView(brandFooter(), lp(top = 9, bottom = 12))
     }
 
     private fun requestBatteryExemption() {
