@@ -181,7 +181,7 @@ class MainActivity : Activity() {
             0 -> tr("لوحة التحكم", "Dashboard")
             1 -> tr("وجهات التحويل", "Destinations")
             2 -> tr("إدارة الشرائح", "SIM management")
-            3 -> tr("سجل النشاط", "Activity log")
+            3 -> tr("سجل الرسائل", "Message history")
             else -> tr("مركز المهندس فون", "Almohands Center")
         }
         content.removeAllViews()
@@ -528,7 +528,7 @@ class MainActivity : Activity() {
         val filtered = records.count { it.status.startsWith("filtered") || it.status == "disabled" }
         val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         stats.addView(metricCard("01", tr("الإجمالي", "Total"), records.size.toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
-        stats.addView(metricCard("02", tr("تم التحويل", "Forwarded"), sent.toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { marginHorizontal = dp(4) })
+        stats.addView(metricCard("02", tr("تم التحويل", "Forwarded"), sent.toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
         stats.addView(metricCard("03", tr("لم تُحوّل", "Not forwarded"), (failed + filtered).toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
         content.addView(stats, lp(bottom = 12))
         val search = edit(tr("ابحث بالمرسل أو نص الرسالة...", "Search sender or message text..."), false)
