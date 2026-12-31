@@ -29,13 +29,21 @@ class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx
         val bots = TelegramConfigStore.bots(context).associateBy { it.id }
         val groups = TelegramConfigStore.groups(context).filter { it.enabled }
         val targets = if (groups.isNotEmpty()) {
-            val main = groups.filter { it.isMain }
-            val matched = groups.filter { group ->
+            // Route by the SMS sender identity only. Do not inspect message body,
+            // and never fan one SMS out to multiple service groups.
+            fun normalizeIdentity(value: String): String =
+                value.trim().lowercase(Locale.ROOT).filterNot { it.isWhitespace() }
+
+            val normalizedSender = normalizeIdentity(sender)
+            val matchedGroup = groups.firstOrNull { group ->
                 !group.isMain && group.patterns.split(",", ";", "\n")
-                    .map { it.trim() }.filter { it.isNotEmpty() }
-                    .any { sender.contains(it, true) || body.contains(it, true) }
+                    .map { normalizeIdentity(it) }
+                    .filter { it.isNotEmpty() }
+                    .any { it == normalizedSender }
             }
-            (main + matched).distinctBy { it.botId + "|" + it.chatId }.mapNotNull { group ->
+            // The general group is a fallback only when no service group matched.
+            val selectedGroup = matchedGroup ?: groups.firstOrNull { it.isMain }
+            listOfNotNull(selectedGroup).mapNotNull { group ->
                 val bot = bots[group.botId] ?: return@mapNotNull null
                 if (bot.token.isBlank() || group.chatId.isBlank()) null
                 else Target(bot.token, group.chatId, group.name, group.service)
