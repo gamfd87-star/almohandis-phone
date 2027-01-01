@@ -62,11 +62,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx --yes wrangler@4 d1 execute almohands-licenses --remote --file=./schema.sql
 
-      - name: Configure Worker admin key
+      - name: Deploy Cloudflare Worker
         working-directory: cloudflare-license
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
-        run: |
-          printf '%s' "$ADMIN_API_KEY" | npx --yes wrangler@4 secret put ADMIN_API_KEY
-          npx --yes wrangler@4 deploy
+        run: npx --yes wrangler@4 deploy
