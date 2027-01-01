@@ -10,7 +10,6 @@ import android.telephony.SubscriptionManager
 import androidx.core.content.ContextCompat
 import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 
 class SmsReceiver : BroadcastReceiver() {
@@ -48,18 +47,19 @@ class SmsReceiver : BroadcastReceiver() {
         val data = Data.Builder().putString("sender", sender).putString("body", body)
             .putString("sim_label", simLabel).putLong("timestamp", timestamp)
             .putInt("subscription_id", subId).putInt("sim_slot", slot).putString("history_id", historyId).build()
+        // Enqueue immediately. The worker itself handles network errors and retries;
+        // a WorkManager CONNECTED constraint can otherwise leave SMS stuck as "sending".
         val request = OneTimeWorkRequestBuilder<TelegramForwardWorker>()
             .setInputData(data)
-            .setConstraints(
-                androidx.work.Constraints.Builder()
-                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
-                    .build()
-            )
-            // Keep retries short and predictable when Telegram or the network is temporarily unavailable.
             .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR, 10, java.util.concurrent.TimeUnit.SECONDS)
-            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .build()
-        WorkManager.getInstance(context).enqueue(request)
+        prefs.edit().putLong("last_sms_enqueued_at", System.currentTimeMillis()).apply()
+        try {
+            WorkManager.getInstance(context).enqueue(request)
+        } catch (error: Exception) {
+            SmsHistoryStore.update(context, historyId, "failed")
+            prefs.edit().putString("last_forward_error", "تعذر جدولة رسالة SMS: ${error.message ?: error.javaClass.simpleName}").apply()
+        }
     }
     private fun resolveSlot(context: Context, subId: Int): Int {
         if (subId < 0 || ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE)
