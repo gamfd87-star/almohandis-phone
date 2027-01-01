@@ -164,7 +164,7 @@ main{padding:28px;max-width:1400px;width:100%;margin:auto}
 <body>
 <div id="loginView" class="panel login">
  <div class="brand"><div class="logo">م</div><div><strong>المهندس فون</strong><small>مركز الإدارة والتحكم</small></div></div>
- <h1>تسجيل دخول المسؤول</h1><p class="muted">أدخل مفتاح الإدارة للوصول إلى بيانات الأجهزة والتراخيص.</p>
+ <h1>تسجيل دخول المسؤول</h1><p class="muted">أدخل اسم المستخدم وكلمة المرور المخصصة لحسابك.</p>
  <div class="field"><label for="username">اسم المستخدم</label><input id="username" autocomplete="username" placeholder="اسم المستخدم"></div><div class="field"><label for="key">كلمة المرور</label><input id="key" type="password" autocomplete="current-password" placeholder="كلمة المرور"></div>
  <button id="loginBtn">دخول إلى لوحة الإدارة</button><div id="loginNotice" class="notice" role="status"></div>
 </div>
@@ -176,6 +176,7 @@ main{padding:28px;max-width:1400px;width:100%;margin:auto}
    <button data-page="devices">▣　الأجهزة</button>
    <button data-page="licenses">◇　التراخيص</button>
    <button data-page="messages">✉　الرسائل والتقارير</button>
+   <button data-page="staff" id="staffNav" class="hidden">♙　إدارة الموظفين</button>
   </nav>
   <div class="aside-note">حماية وخصوصية<br>لا يتم إرسال محتوى SMS أو رموز Telegram إلى لوحة الإدارة.</div>
   <button id="logoutBtn" class="secondary">تسجيل الخروج</button>
@@ -203,6 +204,28 @@ main{padding:28px;max-width:1400px;width:100%;margin:auto}
    <section class="panel"><div class="section-title"><h2>سجل التراخيص</h2></div><div id="licensesTable" class="table-wrap"></div></section>
   </section>
   <section id="messagesPage" class="hidden panel"><h2>الرسائل والتقارير</h2><p>هذا القسم سيعرض مستقبلاً إحصائيات الإرسال وأخطاء التحويل التي يختار التطبيق مشاركتها مع الخادم.</p><p class="muted">حالياً لا يرسل التطبيق سجلات SMS أو محتواها إلى الخادم، لذلك لن تظهر بيانات رسائل هنا.</p></section>
+  <section id="staffPage" class="hidden">
+   <section class="panel">
+    <div class="section-title"><h2>إضافة موظف جديد</h2><span class="muted">متاح للمالك فقط</span></div>
+    <div class="row">
+     <label>الاسم الظاهر <input id="staffDisplay" maxlength="80" placeholder="اسم الموظف" style="padding:10px;background:#0b1524;color:white;border:1px solid #405570;border-radius:9px"></label>
+     <label>اسم المستخدم <input id="staffUsername" maxlength="32" autocomplete="off" placeholder="username" style="padding:10px;background:#0b1524;color:white;border:1px solid #405570;border-radius:9px"></label>
+     <label>كلمة المرور <input id="staffPassword" type="password" minlength="14" autocomplete="new-password" placeholder="14 حرفاً على الأقل" style="padding:10px;background:#0b1524;color:white;border:1px solid #405570;border-radius:9px"></label>
+    </div>
+    <p class="muted">الصلاحيات التي سيحصل عليها الموظف:</p>
+    <div class="row" id="staffPermissions">
+     <label><input type="checkbox" value="devices.read"> عرض الأجهزة</label>
+     <label><input type="checkbox" value="licenses.read"> عرض التراخيص</label>
+     <label><input type="checkbox" value="licenses.write"> إصدار وإيقاف التراخيص</label>
+     <label><input type="checkbox" value="staff.read"> عرض الموظفين</label>
+     <label><input type="checkbox" value="staff.write"> إدارة الموظفين</label>
+     <label><input type="checkbox" value="audit.read"> عرض سجل العمليات</label>
+     <label><input type="checkbox" value="settings.write"> تعديل الإعدادات</label>
+    </div>
+    <button id="createStaffBtn">إنشاء حساب الموظف</button><div id="staffNotice" class="notice" role="status"></div>
+   </section>
+   <section class="panel"><div class="section-title"><h2>حسابات الموظفين</h2><button id="refreshStaffBtn" class="secondary">تحديث</button></div><div id="staffTable" class="table-wrap"></div></section>
+  </section>
   <div id="globalNotice" class="notice"></div>
  </main>
 </div>
@@ -223,10 +246,13 @@ const devRows=Array.from(ids).map(id=>{const trial=installations.find(x=>x.devic
 el("devicesTable").replaceChildren(devRows.length?table(["معرّف الجهاز","بداية التجربة","انتهاء الترخيص","الحالة"],devRows):Object.assign(document.createElement("div"),{className:"empty",textContent:"لا توجد أجهزة مسجلة"}));
 }
 async function load(){el("globalNotice").textContent="جارٍ تحديث البيانات…";const [l,i]=await Promise.all([api("/api/admin/licenses"),api("/api/admin/installations")]);licenses=l.licenses||[];installations=i.installations||[];render();el("globalNotice").textContent="تم تحديث البيانات."}
-async function login(){el("loginNotice").textContent="جارٍ التحقق…";try{const prefix=location.pathname.startsWith("/license-api")?"/license-api":"";const r=await fetch(prefix+"/api/admin/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({username:el("username").value,password:el("key").value}),cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.message||"تعذر تسجيل الدخول");adminToken=d.token;sessionStorage.setItem("almohands_admin_session",adminToken);await load();el("loginView").classList.add("hidden");el("appView").classList.remove("hidden")}catch(e){adminToken="";sessionStorage.removeItem("almohands_admin_session");el("loginNotice").textContent=e.message}}
+async function login(){el("loginNotice").textContent="جارٍ التحقق…";try{const prefix=location.pathname.startsWith("/license-api")?"/license-api":"";const r=await fetch(prefix+"/api/admin/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({username:el("username").value,password:el("key").value}),cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.message||"تعذر تسجيل الدخول");adminToken=d.token;sessionStorage.setItem("almohands_admin_session",adminToken);const me=await api("/api/admin/auth/me");el("staffNav").classList.toggle("hidden",me.user.role!=="owner");await load();el("loginView").classList.add("hidden");el("appView").classList.remove("hidden")}catch(e){adminToken="";sessionStorage.removeItem("almohands_admin_session");el("loginNotice").textContent=e.message}}
 async function create(){el("licenseNotice").textContent="";el("newCode").classList.add("hidden");try{const days=Number(el("days").value);if(!Number.isInteger(days)||days<1||days>3650)throw Error("المدة يجب أن تكون بين 1 و3650 يوماً");const d=await api("/api/admin/licenses","POST",{durationDays:days,note:el("note").value});el("newCode").textContent="رمز التفعيل (احفظه الآن): "+d.code;el("newCode").classList.remove("hidden");await load()}catch(e){el("licenseNotice").textContent=e.message}}
 async function revoke(id){if(!confirm("هل تريد إيقاف هذا الترخيص؟"))return;try{await api("/api/admin/licenses/"+id+"/revoke","POST",{});await load()}catch(e){el("globalNotice").textContent=e.message}}
-function page(name){["dashboard","devices","licenses","messages"].forEach(p=>el(p+"Page").classList.toggle("hidden",p!==name));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===name));el("pageTitle").textContent=({dashboard:"لوحة التحكم",devices:"إدارة الأجهزة",licenses:"إدارة التراخيص",messages:"الرسائل والتقارير"})[name]}
+function page(name){["dashboard","devices","licenses","messages","staff"].forEach(p=>el(p+"Page").classList.toggle("hidden",p!==name));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===name));el("pageTitle").textContent=({dashboard:"لوحة التحكم",devices:"إدارة الأجهزة",licenses:"إدارة التراخيص",messages:"الرسائل والتقارير",staff:"إدارة الموظفين"})[name];if(name==="staff")loadStaff().catch(e=>el("staffNotice").textContent=e.message)}
+async function loadStaff(){const d=await api("/api/admin/staff");const rows=(d.staff||[]).map(u=>{const action=document.createElement("button");action.className=u.is_active?"danger":"secondary";action.textContent=u.is_active?"تعطيل":"تفعيل";action.addEventListener("click",async()=>{try{await api("/api/admin/staff/"+u.id,"PATCH",{isActive:!u.is_active});await loadStaff()}catch(e){el("staffNotice").textContent=e.message}});return [u.display_name,u.username,(u.permissions||[]).join("، ")||"بدون صلاحيات",u.is_active?badge("نشط","good"):badge("معطل","bad"),action]});el("staffTable").replaceChildren(rows.length?table(["الاسم","اسم المستخدم","الصلاحيات","الحالة","إجراء"],rows):Object.assign(document.createElement("div"),{className:"empty",textContent:"لا يوجد موظفون حتى الآن"}))}
+async function createStaff(){const permissions=[...el("staffPermissions").querySelectorAll("input:checked")].map(x=>x.value);const body={displayName:el("staffDisplay").value.trim(),username:el("staffUsername").value.trim(),password:el("staffPassword").value,permissions};el("staffNotice").textContent="جارٍ إنشاء الحساب…";try{await api("/api/admin/staff","POST",body);el("staffDisplay").value="";el("staffUsername").value="";el("staffPassword").value="";el("staffPermissions").querySelectorAll("input").forEach(x=>x.checked=false);el("staffNotice").textContent="تم إنشاء حساب الموظف بنجاح.";await loadStaff()}catch(e){el("staffNotice").textContent=e.message}}
+el("createStaffBtn").addEventListener("click",createStaff);el("refreshStaffBtn").addEventListener("click",()=>loadStaff().catch(e=>el("staffNotice").textContent=e.message));
 el("loginBtn").addEventListener("click",login);el("key").addEventListener("keydown",e=>{if(e.key==="Enter")login()});el("refreshBtn").addEventListener("click",()=>load().catch(e=>el("globalNotice").textContent=e.message));el("createBtn").addEventListener("click",create);
 el("logoutBtn").addEventListener("click",async()=>{try{await api("/api/admin/auth/logout","POST",{})}catch(_){}adminToken="";sessionStorage.removeItem("almohands_admin_session");el("key").value="";el("appView").classList.add("hidden");el("loginView").classList.remove("hidden")});
 document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>page(b.dataset.page)));document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>page(b.dataset.goto)));
