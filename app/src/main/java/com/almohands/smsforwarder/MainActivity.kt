@@ -28,12 +28,14 @@ import org.json.JSONArray
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("forwarder", Context.MODE_PRIVATE) }
     private var isDark = true
-    private val orange = Color.rgb(245, 126, 32)
-    private val bg get() = if (isDark) Color.rgb(12, 16, 24) else Color.rgb(246, 247, 249)
-    private val panel get() = if (isDark) Color.rgb(23, 29, 40) else Color.WHITE
-    private val panel2 get() = if (isDark) Color.rgb(31, 39, 52) else Color.rgb(232, 236, 241)
-    private val white get() = if (isDark) Color.WHITE else Color.rgb(29, 36, 46)
-    private val muted get() = if (isDark) Color.rgb(160, 171, 188) else Color.rgb(100, 110, 124)
+    private val orange = Color.rgb(53, 183, 255)
+    private val accentBlue = Color.rgb(44, 112, 245)
+    private val gold = Color.rgb(232, 185, 92)
+    private val bg get() = if (isDark) Color.rgb(7, 13, 25) else Color.rgb(243, 247, 252)
+    private val panel get() = if (isDark) Color.rgb(16, 27, 45) else Color.WHITE
+    private val panel2 get() = if (isDark) Color.rgb(24, 40, 63) else Color.rgb(231, 239, 249)
+    private val white get() = if (isDark) Color.rgb(242, 247, 255) else Color.rgb(25, 39, 60)
+    private val muted get() = if (isDark) Color.rgb(151, 169, 194) else Color.rgb(101, 119, 145)
     private var page = 0
     private val expandedTelegramBots = mutableSetOf<String>()
     private lateinit var content: LinearLayout
@@ -86,9 +88,11 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(17), dp(12), dp(17), dp(12))
-            background = rounded(panel, 22).apply {
-                setStroke(dp(1), if (isDark) Color.rgb(39, 49, 65) else Color.rgb(226, 231, 238))
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(if (isDark) Color.rgb(20, 42, 72) else Color.rgb(226, 240, 255), panel)).apply {
+                cornerRadius = dp(25).toFloat()
+                setStroke(dp(1), if (isDark) Color.rgb(43, 72, 108) else Color.rgb(211, 226, 244))
             }
         }
         val mark = ImageView(this).apply {
@@ -96,13 +100,13 @@ class MainActivity : Activity() {
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "المهندس فون لخدمات الاتصالات – تحويل الرسائل"
         }
-        header.addView(mark, LinearLayout.LayoutParams(dp(49), dp(49)))
+        header.addView(mark, LinearLayout.LayoutParams(dp(54), dp(54)))
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(11), 0, dp(8), 0)
         }
-        brand.addView(label("المهندس فون", 17, white, true))
-        brand.addView(label(tr("مركز تحويل الرسائل الذكي", "SMART SMS CENTER"), 9, muted, true), lp(top = 3))
+        brand.addView(label("المهندس فون", 18, white, true))
+        brand.addView(label(tr("إدارة الرسائل والوجهات", "MESSAGES • ROUTING • CONTROL"), 9, orange, true), lp(top = 4))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
 
         val languageButton = TextView(this).apply {
@@ -143,9 +147,9 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(4), dp(1), dp(4), dp(13))
         }
-        pageTitle = label("", 24, white, true)
+        pageTitle = label("", 25, white, true)
         titleWrap.addView(pageTitle)
-        titleWrap.addView(label(tr("تحكّم كامل برسائلك ووجهاتك", "Your messages. Your destinations. Your control."), 11, muted, false), lp(top = 4))
+        titleWrap.addView(label(tr("مركز التحكم الذكي", "SMART CONTROL CENTER"), 10, orange, true), lp(top = 5))
         root.addView(titleWrap, LinearLayout.LayoutParams(-1, -2).apply {
             setMargins(dp(17), 0, dp(17), 0)
         })
@@ -164,8 +168,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(9), dp(8), dp(10))
-            background = roundedTop(panel, 22).apply {
-                setStroke(dp(1), if (isDark) Color.rgb(39, 49, 65) else Color.rgb(226, 231, 238))
+            background = roundedTop(panel, 25).apply {
+                setStroke(dp(1), if (isDark) Color.rgb(36, 57, 84) else Color.rgb(214, 225, 239))
             }
         }
         val navs = listOf(
@@ -181,7 +185,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(dp(5), dp(8), dp(5), dp(7))
-                if (selected) background = rounded(if (isDark) Color.rgb(57, 40, 28) else Color.rgb(255, 239, 222), 15)
+                if (selected) background = rounded(if (isDark) Color.rgb(24, 74, 112) else Color.rgb(218, 239, 255), 16)
                 setOnClickListener { showPage(index) }
             }
             tab.addView(label(item.first, 20, if (selected) orange else muted, true).apply { gravity = Gravity.CENTER })
@@ -225,7 +229,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(dp(4), dp(7), dp(4), dp(6))
-                if (selected) background = rounded(panel2, 14)
+                if (selected) background = rounded(if (isDark) Color.rgb(24, 74, 112) else Color.rgb(218, 239, 255), 16)
                 setOnClickListener { showPage(i) }
             }
             tab.addView(label(glyphs[i], 21, if (selected) orange else muted, true).apply { gravity = Gravity.CENTER })
@@ -236,14 +240,14 @@ class MainActivity : Activity() {
 
     private fun homePage() {
         val active = prefs.getBoolean("enabled", false)
-        val hero = card(true).apply { setPadding(dp(19), dp(19), dp(19), dp(19)) }
+        val hero = card(true).apply { setPadding(dp(21), dp(22), dp(21), dp(22)) }
         hero.addView(rowOf(
             label("ALMOHANDS  /  MESSAGING", 10, orange, true),
             label(if (active) tr("● يعمل الآن", "● RUNNING") else tr("● متوقف", "● STOPPED"), 11,
                 if (active) Color.rgb(74, 205, 137) else muted, true)
         ))
-        hero.addView(label(tr("مرحباً بك 👋", "Welcome back 👋"), 13, muted, true), lp(top = 19))
-        hero.addView(label(tr("مركزك لإدارة الرسائل", "Your messaging hub"), 23, white, true), lp(top = 5))
+        hero.addView(label(tr("مرحباً بك في", "WELCOME TO"), 10, gold, true), lp(top = 19))
+        hero.addView(label(tr("مركز الرسائل الذكي", "SMART MESSAGING HUB"), 24, white, true), lp(top = 6))
         hero.addView(label(
             tr("استقبل رسائل SMS وحوّلها تلقائياً إلى مجموعات Telegram التي تحددها.",
                 "Receive SMS and automatically forward them to your selected Telegram groups."),
@@ -945,7 +949,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             textSize = 18f
             setTextColor(orange)
-            background = rounded(if (isDark) Color.rgb(52, 39, 27) else Color.rgb(255, 239, 222), 12)
+            background = rounded(if (isDark) Color.rgb(20, 66, 101) else Color.rgb(220, 240, 255), 14)
         }
         row.addView(badge, LinearLayout.LayoutParams(dp(43), dp(43)))
         val textCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(8), 0) }
@@ -967,18 +971,19 @@ class MainActivity : Activity() {
 
     private fun sectionHeader(title: String, subtitle: String) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        addView(label(title, 11, orange, true))
-        addView(label(subtitle, 18, white, true), lp(top = 5))
+        addView(label(title, 10, gold, true))
+        addView(label(subtitle, 19, white, true), lp(top = 6))
     }
 
     private fun card(highlight: Boolean = false) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(16), dp(16), dp(16))
         background = if (highlight) GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(if (isDark) Color.rgb(56, 39, 27) else Color.rgb(255, 247, 237), if (isDark) Color.rgb(25, 31, 43) else Color.WHITE)).apply {
-                cornerRadius = dp(21).toFloat()
-                setStroke(dp(1), if (isDark) Color.rgb(111, 70, 37) else Color.rgb(245, 190, 145))
-            } else rounded(panel, 22).apply { setStroke(dp(1), if (isDark) Color.rgb(42, 51, 66) else Color.rgb(225, 229, 235)) }
+            intArrayOf(if (isDark) Color.rgb(20, 69, 111) else Color.rgb(222, 241, 255), if (isDark) Color.rgb(16, 27, 45) else Color.WHITE)).apply {
+                cornerRadius = dp(25).toFloat()
+                setStroke(dp(1), if (isDark) Color.rgb(48, 113, 164) else Color.rgb(185, 219, 246))
+            } else rounded(panel, 23).apply { setStroke(dp(1), if (isDark) Color.rgb(35, 55, 81) else Color.rgb(218, 229, 242)) }
+        elevation = dp(2).toFloat()
     }
 
     private fun edit(hintText: String, multi: Boolean) = EditText(this).apply {
@@ -987,7 +992,7 @@ class MainActivity : Activity() {
         setTextColor(white)
         textSize = 13f
         setPadding(dp(13), dp(12), dp(13), dp(12))
-        background = rounded(if (isDark) Color.rgb(13, 18, 27) else Color.WHITE, 12).apply { setStroke(dp(1), if (isDark) Color.rgb(55, 65, 82) else Color.rgb(210, 216, 224)) }
+        background = rounded(if (isDark) Color.rgb(9, 18, 32) else Color.WHITE, 15).apply { setStroke(dp(1), if (isDark) Color.rgb(46, 70, 101) else Color.rgb(204, 219, 238)) }
         inputType = if (multi) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS else InputType.TYPE_CLASS_TEXT
         if (!multi) setSingleLine(true)
         gravity = if (multi) Gravity.TOP or (if (ar) Gravity.RIGHT else Gravity.LEFT) else Gravity.CENTER_VERTICAL or (if (ar) Gravity.RIGHT else Gravity.LEFT)
@@ -997,8 +1002,8 @@ class MainActivity : Activity() {
         text = title
         textSize = 14f
         isAllCaps = false
-        setTextColor(Color.BLACK)
-        background = rounded(orange, 13)
+        setTextColor(Color.rgb(5, 20, 39))
+        background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(orange, Color.rgb(91, 151, 255))).apply { cornerRadius = dp(15).toFloat() }
         setOnClickListener { action() }
     }
 
@@ -1007,7 +1012,7 @@ class MainActivity : Activity() {
         textSize = 14f
         isAllCaps = false
         setTextColor(white)
-        background = rounded(panel2, 13)
+        background = rounded(panel2, 15).apply { setStroke(dp(1), if (isDark) Color.rgb(48, 77, 111) else Color.rgb(204, 220, 239)) }
         setOnClickListener { action() }
     }
 
