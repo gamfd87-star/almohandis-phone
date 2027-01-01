@@ -419,7 +419,16 @@ export default {
       }
       return fail("المسار غير موجود", 404);
     } catch (_error) {
-      return fail("خطأ داخلي في الخدمة", 500);
+      // Log only the exception metadata; never log request bodies, passwords, or setup secrets.
+      const errorId = crypto.randomUUID();
+      console.error("worker_request_failed", {
+        errorId,
+        name: _error?.name || "Error",
+        message: String(_error?.message || "unknown").slice(0, 500),
+        path: url.pathname,
+        method: request.method
+      });
+      return json({ ok: false, message: "خطأ داخلي في الخدمة", errorId }, 500);
     }
   }
 };
