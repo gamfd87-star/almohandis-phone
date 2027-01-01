@@ -231,6 +231,106 @@ document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()
 </script></body></html>`;
 
 
+
+const ADMIN_SESSION_MS = 12 * 60 * 60 * 1000;
+const ADMIN_PERMISSIONS = ["devices.read","licenses.read","licenses.write","staff.read","staff.write","audit.read","settings.write"];
+const randomHex = (n=32) => [...crypto.getRandomValues(new Uint8Array(n))].map(x=>x.toString(16).padStart(2,"0")).join("");
+async function passwordHash(password, salt) {
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(salt),iterations:210000,hash:"SHA-256"},material,256);
+  return [...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+async function adminActor(request, env) {
+  const token=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"");
+  if(!token) return null;
+  const tokenHash=await sha256(token), now=nowIso();
+  const row=await env.DB.prepare(`SELECT u.id,u.username,u.display_name,u.role,u.permissions_json,s.token_hash
+    FROM admin_sessions s JOIN admin_users u ON u.id=s.user_id
+    WHERE s.token_hash=? AND s.expires_at>? AND u.is_active=1`).bind(tokenHash,now).first();
+  if(row) await env.DB.prepare("UPDATE admin_sessions SET last_seen_at=? WHERE token_hash=?").bind(now,tokenHash).run();
+  return row||null;
+}
+async function audit(env, actor, action, target=null, details={}) {
+  await env.DB.prepare("INSERT INTO admin_audit_logs(actor_user_id,actor_username,action,target_user_id,details_json,created_at) VALUES(?,?,?,?,?,?)")
+    .bind(actor?.id||null,actor?.username||"system",action,target,JSON.stringify(details),nowIso()).run();
+}
+const hasPermission=(actor,p)=>actor?.role==="owner" || (JSON.parse(actor?.permissions_json||"[]").includes(p));
+async function adminAuthRoutes(request, env, url) {
+  const path=url.pathname, method=request.method;
+  if(path==="/api/admin/auth/setup" && method==="POST") {
+    if(!env.OWNER_SETUP_SECRET) return fail("لم يتم ضبط سر الإعداد الأولي في إعدادات الخادم",503);
+    const body=await request.json().catch(()=>null);
+    if(!body || body.setupSecret!==env.OWNER_SETUP_SECRET || typeof body.username!=="string" || !/^[a-zA-Z0-9_.-]{4,32}$/.test(body.username) || typeof body.password!=="string" || body.password.length<14 || typeof body.displayName!=="string" || body.displayName.trim().length<2) return fail("بيانات الإعداد غير صحيحة أو كلمة المرور أقصر من 14 حرفاً");
+    const existing=await env.DB.prepare("SELECT id FROM admin_users WHERE role='owner' LIMIT 1").first();
+    if(existing) return fail("تم إنشاء حساب المالك مسبقاً؛ الإعداد الأولي مغلق",409);
+    const id=crypto.randomUUID(), salt=randomHex(16), hash=await passwordHash(body.password,salt), now=nowIso();
+    await env.DB.prepare("INSERT INTO admin_users(id,username,display_name,password_hash,password_salt,role,permissions_json,is_active,created_at,updated_at) VALUES(?,?,?,?,?,'owner','[]',1,?,?)")
+      .bind(id,body.username,body.displayName.trim(),hash,salt,now,now).run();
+    await audit(env,{id,username:body.username},"owner.initialized",id);
+    return json({ok:true,message:"تم إنشاء حساب المالك. احذف سر الإعداد الأولي من إعدادات الخادم الآن."},201);
+  }
+  if(path==="/api/admin/auth/login" && method==="POST") {
+    const body=await request.json().catch(()=>null);
+    if(!body || typeof body.username!=="string" || typeof body.password!=="string") return fail("أدخل اسم المستخدم وكلمة المرور");
+    const user=await env.DB.prepare("SELECT * FROM admin_users WHERE username=? COLLATE NOCASE").bind(body.username).first();
+    if(!user || !user.is_active || await passwordHash(body.password,user.password_salt)!==user.password_hash) return fail("بيانات الدخول غير صحيحة",401);
+    const token=randomHex(32), now=nowIso(), expires=new Date(Date.parse(now)+ADMIN_SESSION_MS).toISOString();
+    await env.DB.prepare("INSERT INTO admin_sessions(token_hash,user_id,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?)").bind(await sha256(token),user.id,now,expires,now).run();
+    await audit(env,{id:user.id,username:user.username},"auth.login",user.id);
+    return json({ok:true,token,expiresAt:expires,user:{id:user.id,username:user.username,displayName:user.display_name,role:user.role,permissions:JSON.parse(user.permissions_json||"[]")}});
+  }
+  if(path==="/api/admin/auth/logout" && method==="POST") {
+    const actor=await adminActor(request,env); if(actor){await env.DB.prepare("DELETE FROM admin_sessions WHERE token_hash=?").bind(actor.token_hash).run();await audit(env,actor,"auth.logout",actor.id);}
+    return json({ok:true});
+  }
+  const actor=await adminActor(request,env);
+  if(path==="/api/admin/auth/me" && method==="GET") {
+    if(!actor) return fail("انتهت الجلسة أو يلزم تسجيل الدخول",401);
+    return json({ok:true,user:{id:actor.id,username:actor.username,displayName:actor.display_name,role:actor.role,permissions:JSON.parse(actor.permissions_json||"[]")}});
+  }
+  if(path.startsWith("/api/admin/staff")) {
+    if(!actor) return fail("يلزم تسجيل الدخول",401);
+    if(actor.role!=="owner") return fail("هذه العملية متاحة للمالك فقط",403);
+    if(path==="/api/admin/staff" && method==="GET") {
+      const {results=[]}=await env.DB.prepare("SELECT id,username,display_name,role,permissions_json,is_active,created_at FROM admin_users WHERE role='staff' ORDER BY created_at DESC").all();
+      return json({ok:true,staff:results.map(x=>({...x,permissions:JSON.parse(x.permissions_json||"[]")}))});
+    }
+    if(path==="/api/admin/staff" && method==="POST") {
+      const b=await request.json().catch(()=>null);
+      if(!b || typeof b.username!=="string" || !/^[a-zA-Z0-9_.-]{4,32}$/.test(b.username) || typeof b.password!=="string" || b.password.length<14 || typeof b.displayName!=="string") return fail("تحقق من الاسم وكلمة المرور (14 حرفاً على الأقل)");
+      const permissions=Array.isArray(b.permissions)?[...new Set(b.permissions.filter(x=>ADMIN_PERMISSIONS.includes(x)))]:[];
+      const id=crypto.randomUUID(),salt=randomHex(16),hash=await passwordHash(b.password,salt),now=nowIso();
+      try {await env.DB.prepare("INSERT INTO admin_users(id,username,display_name,password_hash,password_salt,role,permissions_json,is_active,created_at,updated_at) VALUES(?,?,?,?,?,'staff',?,1,?,?)").bind(id,b.username,b.displayName.trim(),hash,salt,JSON.stringify(permissions),now,now).run();}
+      catch(_){return fail("اسم المستخدم مستخدم بالفعل",409);}
+      await audit(env,actor,"staff.created",id,{permissions});
+      return json({ok:true,id},201);
+    }
+    const match=path.match(/^\/api\/admin\/staff\/([0-9a-f-]+)$/i);
+    if(match && method==="PATCH") {
+      const target=await env.DB.prepare("SELECT id,role FROM admin_users WHERE id=?").bind(match[1]).first();
+      if(!target || target.role!=="staff") return fail("الموظف غير موجود",404);
+      const b=await request.json().catch(()=>null); if(!b) return fail("بيانات غير صحيحة");
+      if(b.isActive===false) await env.DB.prepare("DELETE FROM admin_sessions WHERE user_id=?").bind(target.id).run();
+      const sets=[],vals=[];
+      if(typeof b.isActive==="boolean"){sets.push("is_active=?");vals.push(b.isActive?1:0);}
+      if(Array.isArray(b.permissions)){sets.push("permissions_json=?");vals.push(JSON.stringify([...new Set(b.permissions.filter(x=>ADMIN_PERMISSIONS.includes(x)))]));}
+      if(typeof b.displayName==="string" && b.displayName.trim()){sets.push("display_name=?");vals.push(b.displayName.trim());}
+      if(typeof b.password==="string" && b.password.length>=14){const salt=randomHex(16);sets.push("password_salt=?");vals.push(salt);sets.push("password_hash=?");vals.push(await passwordHash(b.password,salt));await env.DB.prepare("DELETE FROM admin_sessions WHERE user_id=?").bind(target.id).run();}
+      if(!sets.length) return fail("لا توجد تغييرات صالحة");
+      sets.push("updated_at=?");vals.push(nowIso());vals.push(target.id);
+      await env.DB.prepare("UPDATE admin_users SET "+sets.join(",")+" WHERE id=? AND role='staff'").bind(...vals).run();
+      await audit(env,actor,"staff.updated",target.id,{fields:Object.keys(b)});
+      return json({ok:true});
+    }
+  }
+  if(path==="/api/admin/audit" && method==="GET") {
+    if(!actor || !hasPermission(actor,"audit.read")) return fail("غير مصرح",403);
+    const {results=[]}=await env.DB.prepare("SELECT actor_username,action,target_user_id,details_json,created_at FROM admin_audit_logs ORDER BY id DESC LIMIT 200").all();
+    return json({ok:true,logs:results});
+  }
+  return null;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -244,6 +344,9 @@ export default {
       if (url.pathname === "/api/v1/license/check" && request.method === "POST") return await checkLicense(request, env);
       if (url.pathname === "/api/v1/license/trial/start" && request.method === "POST") return await startTrial(request, env);
       if (url.pathname === "/api/v1/license/activate" && request.method === "POST") return await activateLicense(request, env);
+
+      const authResponse = await adminAuthRoutes(request, env, url);
+      if (authResponse) return authResponse;
 
       if (url.pathname.startsWith("/api/admin/")) {
         if (!isAdmin(request, env)) return fail("غير مصرح", 401);
