@@ -762,7 +762,7 @@ class MainActivity : Activity() {
                 row.addView(rowOf(label(item.sender.ifBlank { tr("مرسل غير معروف", "Unknown sender") }, 14, white, true),
                     label(statusLabel(item.status), 11, statusColor(item.status), true)))
                 row.addView(label(item.body.ifBlank { tr("لا يوجد نص للعرض", "No message text available") }, 13, white, false), lp(top = 9))
-                val meta = "\${item.simLabel.ifBlank { tr("شريحة غير محددة", "SIM unknown") }}  •  \${Date(item.timestamp).toLocaleString()}"
+                val meta = "${item.simLabel.ifBlank { tr("شريحة غير محددة", "SIM unknown") }}  •  ${Date(item.timestamp).toLocaleString()}"
                 row.addView(label(meta, 10, muted, false), lp(top = 8))
                 list.addView(row, lp(bottom = 8))
             }
