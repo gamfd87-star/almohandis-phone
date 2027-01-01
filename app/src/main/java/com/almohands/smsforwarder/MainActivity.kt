@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private val muted get() = if (isDark) Color.rgb(151, 169, 194) else Color.rgb(101, 119, 145)
     private var page = 0
     private val expandedTelegramBots = mutableSetOf<String>()
+    private var telegramSection = 0
     private lateinit var content: LinearLayout
     private lateinit var pageTitle: TextView
     private lateinit var language: String
@@ -336,89 +337,141 @@ class MainActivity : Activity() {
 
     private fun destinationsPage() {
         migrateLegacyTelegramConfig()
-        content.addView(sectionHeader(tr("إدارة Telegram", "TELEGRAM MANAGEMENT"), tr("أضف البوتات والمجموعات واربطها بسهولة", "Manage bots and groups without line formats")), lp(bottom = 10))
-        val intro = card()
-        intro.addView(label(tr("إدارة البوتات والمجموعات", "BOTS & GROUPS"), 11, orange, true))
-        intro.addView(label(tr("كل معلومة في خانة مستقلة", "Separate fields for every setting"), 19, white, true), lp(top = 5))
-        intro.addView(label(tr("تُوجَّه كل رسالة إلى مجموعة الخدمة المطابقة لاسم المرسل فقط. تُستخدم المجموعة العامة عند عدم وجود تطابق، ولا تُرسل الرسالة إلى عدة مجموعات.", "Each SMS is routed to only the service group whose sender pattern exactly matches the sender ID. The main group is used only when no service matches."), 12, muted, false), lp(top = 6))
-        content.addView(intro, lp(bottom = 12))
+        content.addView(sectionHeader(tr("مركز إدارة Telegram", "TELEGRAM MANAGEMENT CENTER"),
+            tr("اختر القسم الذي تريد إدارته", "Choose the area you want to manage")), lp(bottom = 12))
 
-        val botCard = card()
-        botCard.addView(label(tr("البوتات المحفوظة", "SAVED BOTS"), 11, orange, true))
+        if (telegramSection == 0) {
+            val bots = TelegramConfigStore.bots(this)
+            val groups = TelegramConfigStore.groups(this)
+            val enabledGroups = groups.count { it.enabled }
+            val summary = card(true)
+            summary.addView(label(tr("إدارة منظمة وسهلة", "ORGANIZED TELEGRAM CONTROL"), 10, gold, true))
+            summary.addView(label(tr("كل إعداد في قسم مستقل", "Every setting in its own section"), 20, white, true), lp(top = 5))
+            summary.addView(label(tr("لن تحتاج إلى التمرير بين قوائم طويلة. افتح القسم المطلوب فقط.", "No more scrolling through long lists. Open only the section you need."),
+                12, muted, false), lp(top = 6))
+            summary.addView(rowOf(
+                statMini(tr("البوتات", "BOTS"), bots.size.toString()),
+                statMini(tr("المجموعات", "GROUPS"), groups.size.toString()),
+                statMini(tr("مفعّلة", "ACTIVE"), enabledGroups.toString())
+            ), lp(top = 14))
+            content.addView(summary, lp(bottom = 12))
+
+            telegramSectionTile("🤖", tr("البوتات", "Bots"), tr("إضافة البوتات وتعديلها وحذفها", "Add, edit and remove Telegram bots"),
+                bots.size.toString()) { telegramSection = 1; showPage(1) }
+            telegramSectionTile("👥", tr("المجموعات", "Groups"), tr("إدارة المجموعات وربطها بالبوتات", "Manage groups and link them to bots"),
+                groups.size.toString()) { telegramSection = 2; showPage(1) }
+            telegramSectionTile("⇄", tr("التوجيه والفلترة", "Routing & filters"),
+                tr("تحديد كيفية توزيع الرسائل والمرسلين", "Choose how messages and senders are routed"), "") {
+                telegramSection = 3; showPage(1)
+            }
+            telegramSectionTile("✓", tr("اختبار الاتصال", "Connection test"),
+                tr("إرسال رسالة تجريبية إلى مجموعة مفعّلة", "Send a test message to an enabled group"), "") {
+                testTelegramConnection()
+            }
+            return
+        }
+
+        content.addView(secondaryButton("←  " + tr("العودة إلى مركز إدارة Telegram", "Back to Telegram center")) {
+            telegramSection = 0
+            showPage(1)
+        }, lp(bottom = 12))
+
+        when (telegramSection) {
+            1 -> telegramBotsSection()
+            2 -> telegramGroupsSection()
+            3 -> telegramRoutingSection()
+            else -> { telegramSection = 0; destinationsPage() }
+        }
+    }
+
+    private fun telegramSectionTile(icon: String, title: String, subtitle: String, count: String, action: () -> Unit) {
+        val tile = card().apply {
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(label(icon, 27, orange, true), LinearLayout.LayoutParams(dp(42), -2))
+        val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        details.addView(label(title, 16, white, true))
+        details.addView(label(subtitle, 11, muted, false), lp(top = 4))
+        row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+        if (count.isNotBlank()) row.addView(label(count, 17, gold, true))
+        row.addView(label("›", 25, muted, true), lp(start = 8))
+        tile.addView(row)
+        content.addView(tile, lp(bottom = 9))
+    }
+
+    private fun telegramBotsSection() {
         val bots = TelegramConfigStore.bots(this)
-        if (bots.isEmpty()) botCard.addView(label(tr("لم تضف أي بوت بعد.", "No bots added yet."), 13, muted, false), lp(top = 8))
-        val groups = TelegramConfigStore.groups(this)
+        content.addView(sectionHeader(tr("البوتات المحفوظة", "SAVED BOTS"),
+            tr("كل بوت يظهر هنا بشكل مستقل", "Each bot is managed independently")), lp(bottom = 10))
+        if (bots.isEmpty()) content.addView(label(tr("لم تضف أي بوت بعد.", "No bots added yet."), 13, muted, false), lp(bottom = 10))
         bots.forEach { bot ->
-            val linkedGroups = groups.filter { it.botId == bot.id }
-            val expanded = bot.id in expandedTelegramBots
-            val botRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = rounded(panel2, 14)
-            }
-            val botInfo = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(4), 0, dp(6), 0)
-            }
-            botInfo.addView(label("🤖  " + bot.name.ifBlank { "Telegram Bot" }, 14, white, true))
-            botInfo.addView(label(tr("رمز البوت محفوظ بأمان", "Bot token stored securely"), 10, muted, false), lp(top = 3))
-            botRow.addView(botInfo, LinearLayout.LayoutParams(0, -2, 1f))
-            botRow.addView(secondaryButton(
-                if (expanded) tr("إخفاء المجموعات ▲", "Hide groups ▲")
-                else tr("عرض المجموعات ▼", "Show groups ▼")
-            ) {
-                if (expanded) expandedTelegramBots.remove(bot.id) else expandedTelegramBots.add(bot.id)
-                showPage(1)
-            })
-            botCard.addView(botRow, lp(top = 9))
-            botCard.addView(secondaryButton(tr("تعديل بيانات البوت", "Edit bot details")) {
-                showBotDialog(bot)
-            }, lp(top = 5))
-            if (expanded) {
-                if (linkedGroups.isEmpty()) {
-                    botCard.addView(label(tr("لا توجد مجموعات مرتبطة بهذا البوت.", "No groups are linked to this bot."), 12, muted, false), lp(top = 8))
-                } else {
-                    linkedGroups.forEach { group ->
-                        val statusText = (if (group.isMain) tr("رئيسية", "MAIN") else group.service.ifBlank { tr("خدمة", "SERVICE") }) +
-                            (if (group.enabled) " · " + tr("مفعّلة", "ON") else " · " + tr("متوقفة", "OFF"))
-                        botCard.addView(actionRow(if (group.isMain) "⌂" else "◎", group.name, statusText) {
-                            showGroupDialog(group)
-                        }, lp(top = 7))
-                        botCard.addView(secondaryButton(tr("حذف المجموعة", "Delete group") + " · " + group.name) {
-                            TelegramConfigStore.save(this, TelegramConfigStore.bots(this), TelegramConfigStore.groups(this).filterNot { it.id == group.id })
-                            showPage(1)
-                        }, lp(top = 4))
-                    }
-                }
-                botCard.addView(primaryButton(tr("+ إضافة مجموعة لهذا البوت", "+ Add group to this bot")) {
-                    showGroupDialog(null, bot.id)
-                }, lp(top = 8))
-            }
-            botCard.addView(secondaryButton(tr("حذف البوت", "Delete bot") + " · " + bot.name) {
-                val linked = TelegramConfigStore.groups(this).any { it.botId == bot.id }
-                if (linked) showHelp(tr("لا يمكن حذف هذا البوت قبل حذف المجموعات المرتبطة به أو ربطها ببوت آخر.", "Delete or reassign its linked groups before removing this bot."))
+            val linked = TelegramConfigStore.groups(this).count { it.botId == bot.id }
+            val c = card()
+            c.addView(rowOf(label("🤖  " + bot.name.ifBlank { "Telegram Bot" }, 16, white, true),
+                label("$linked " + tr("مجموعات", "groups"), 11, gold, true)))
+            c.addView(label(tr("رمز البوت محفوظ بشكل مشفر على الجهاز", "Bot token is stored securely on this device"),
+                11, muted, false), lp(top = 6))
+            c.addView(secondaryButton(tr("تعديل بيانات البوت", "Edit bot details")) { showBotDialog(bot) }, lp(top = 10))
+            c.addView(secondaryButton(tr("حذف البوت", "Delete bot")) {
+                val hasGroups = TelegramConfigStore.groups(this).any { it.botId == bot.id }
+                if (hasGroups) showHelp(tr("لا يمكن حذف البوت قبل حذف مجموعاته أو ربطها ببوت آخر.",
+                    "Remove or reassign this bot's groups before deleting it."))
                 else {
-                    TelegramConfigStore.save(this, TelegramConfigStore.bots(this).filterNot { it.id == bot.id }, TelegramConfigStore.groups(this))
-                    expandedTelegramBots.remove(bot.id)
+                    TelegramConfigStore.save(this, TelegramConfigStore.bots(this).filterNot { it.id == bot.id },
+                        TelegramConfigStore.groups(this))
                     showPage(1)
                 }
-            }, lp(top = 5))
+            }, lp(top = 6))
+            content.addView(c, lp(bottom = 10))
         }
-        botCard.addView(primaryButton(tr("+ إضافة بوت جديد", "+ Add bot")) { showBotDialog(null) }, lp(top = 12))
-        content.addView(botCard, lp(bottom = 12))
+        content.addView(primaryButton("+  " + tr("إضافة بوت جديد", "Add new bot")) { showBotDialog(null) })
+    }
 
-        val groupCard = card()
-        groupCard.addView(label(tr("إدارة المجموعات", "GROUP MANAGEMENT"), 11, orange, true))
-        groupCard.addView(label(tr("تظهر مجموعات كل بوت عند الضغط على زر عرض المجموعات بجانبه.", "Each bot's groups appear when you tap the Show groups button beside it."), 12, muted, false), lp(top = 6))
-        groupCard.addView(primaryButton(tr("+ إضافة مجموعة جديدة", "+ Add new group")) { showGroupDialog(null) }, lp(top = 10))
-        groupCard.addView(secondaryButton(tr("اختبار اتصال البوت والمجموعة", "Test bot and group connection")) { testTelegramConnection() }, lp(top = 8))
-        content.addView(groupCard, lp(bottom = 12))
+    private fun telegramGroupsSection() {
+        val bots = TelegramConfigStore.bots(this)
+        val groups = TelegramConfigStore.groups(this)
+        content.addView(sectionHeader(tr("المجموعات", "GROUPS"),
+            tr("اعرض وعدّل كل المجموعات في مكان واحد", "View and edit all groups in one place")), lp(bottom = 10))
+        if (groups.isEmpty()) content.addView(label(tr("لا توجد مجموعات مضافة حتى الآن.", "No groups have been added yet."),
+            13, muted, false), lp(bottom = 10))
+        groups.forEach { group ->
+            val botName = bots.firstOrNull { it.id == group.botId }?.name ?: tr("بوت غير معروف", "Unknown bot")
+            val subtitle = (if (group.isMain) tr("المجموعة العامة", "Main group") else group.service.ifBlank { tr("مجموعة خدمة", "Service group") }) +
+                " · " + botName + " · " + if (group.enabled) tr("مفعّلة", "Enabled") else tr("متوقفة", "Disabled")
+            val c = card()
+            c.addView(rowOf(label(if (group.isMain) "⌂" else "👥", 21, orange, true),
+                label(if (group.enabled) tr("مفعّلة", "ON") else tr("متوقفة", "OFF"), 10,
+                    if (group.enabled) gold else muted, true)))
+            c.addView(label(group.name, 16, white, true), lp(top = 5))
+            c.addView(label(subtitle, 11, muted, false), lp(top = 4))
+            c.addView(secondaryButton(tr("تعديل المجموعة", "Edit group")) { showGroupDialog(group) }, lp(top = 10))
+            c.addView(secondaryButton(tr("حذف المجموعة", "Delete group")) {
+                android.app.AlertDialog.Builder(this)
+                    .setMessage(tr("هل تريد حذف هذه المجموعة؟", "Delete this group?"))
+                    .setNegativeButton(tr("إلغاء", "Cancel"), null)
+                    .setPositiveButton(tr("حذف", "Delete")) { _, _ ->
+                        TelegramConfigStore.save(this, TelegramConfigStore.bots(this),
+                            TelegramConfigStore.groups(this).filterNot { it.id == group.id })
+                        showPage(1)
+                    }.show()
+            }, lp(top = 6))
+            content.addView(c, lp(bottom = 10))
+        }
+        content.addView(primaryButton("+  " + tr("إضافة مجموعة جديدة", "Add new group")) { showGroupDialog(null) })
+    }
 
+    private fun telegramRoutingSection() {
+        content.addView(sectionHeader(tr("التوجيه والفلترة", "ROUTING & FILTERS"),
+            tr("تحكم في الرسائل التي يتم تحويلها", "Control which messages are forwarded")), lp(bottom = 10))
         val filterCard = card()
         filterCard.addView(label(tr("فلترة المرسلين", "SENDER FILTER"), 11, orange, true))
         filterCard.addView(label(tr("اختر بين تحويل الكل أو جهات محددة", "Choose all messages or selected senders"), 18, white, true), lp(top = 5))
-        filterCard.addView(label(tr("الوضع الافتراضي يحوّل جميع الرسائل. فعّل الفلترة فقط إذا أردت استقبال رسائل أرقام أو أسماء محددة.", "All messages are forwarded by default. Enable filtering only for selected senders."), 12, muted, false), lp(top = 6))
+        filterCard.addView(label(tr("الوضع الافتراضي يحوّل جميع الرسائل. فعّل الفلترة فقط إذا أردت استقبال رسائل أرقام أو أسماء محددة.",
+            "All messages are forwarded by default. Enable filtering only for selected senders."), 12, muted, false), lp(top = 6))
         val senderSwitch = Switch(this).apply {
             text = tr("تحديد أرقام وأسماء معينة فقط", "Only selected numbers and names")
             textSize = 13f; setTextColor(white); isChecked = prefs.getBoolean("sender_filter_enabled", false)
@@ -434,14 +487,14 @@ class MainActivity : Activity() {
         filterCard.addView(senderInput, LinearLayout.LayoutParams(-1, dp(105)).apply { topMargin = dp(8) })
         filterCard.addView(primaryButton(tr("حفظ قائمة المرسلين", "Save sender list")) { saveSenderFilter() }, lp(top = 12))
         filterCard.addView(label(tr("فلترة حسب محتوى الرسالة", "FILTER BY MESSAGE CONTENT"), 11, orange, true), lp(top = 14))
-        filterCard.addView(label(tr("اترك الحقل فارغاً لاستقبال كل المحتوى. إذا أضفت كلمات، تُحوّل الرسائل التي تحتوي على واحدة منها فقط.", "Leave empty to accept any content. When keywords are added, only messages containing at least one are forwarded."), 12, muted, false), lp(top = 5))
+        filterCard.addView(label(tr("اترك الحقل فارغاً لاستقبال كل المحتوى. إذا أضفت كلمات، تُحوّل الرسائل التي تحتوي على واحدة منها فقط.",
+            "Leave empty to accept any content. When keywords are added, only messages containing at least one are forwarded."), 12, muted, false), lp(top = 5))
         keywordInput = edit(tr("مثال: رمز التحقق، OTP، تم إيداع", "Example: verification code, OTP, deposit"), true).apply {
-            minLines = 2; maxLines = 4
-            setText(prefs.getString("keywords", ""))
+            minLines = 2; maxLines = 4; setText(prefs.getString("keywords", ""))
         }
         filterCard.addView(keywordInput, LinearLayout.LayoutParams(-1, dp(86)).apply { topMargin = dp(8) })
         filterCard.addView(primaryButton(tr("حفظ كلمات الفلترة", "Save keyword filter")) {
-            val words = keywordInput.text.toString().split(',', ';', '\n')
+            val words = keywordInput.text.toString().split(',', ';', '\\n')
                 .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             prefs.edit().putString("keywords", words.joinToString(",")).apply()
             Toast.makeText(this, tr("تم حفظ فلترة المحتوى", "Content filter saved"), Toast.LENGTH_SHORT).show()
@@ -450,7 +503,7 @@ class MainActivity : Activity() {
             prefs.edit().putBoolean("sender_filter_enabled", false).apply()
             senderSwitch.isChecked = false
         }, lp(top = 8))
-        content.addView(filterCard, lp(bottom = 12))
+        content.addView(filterCard)
     }
 
     private fun migrateLegacyTelegramConfig() {
