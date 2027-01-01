@@ -423,12 +423,55 @@ class MainActivity : Activity() {
             tr("كل بوت يظهر هنا بشكل مستقل", "Each bot is managed independently")), lp(bottom = 10))
         if (bots.isEmpty()) content.addView(label(tr("لم تضف أي بوت بعد.", "No bots added yet."), 13, muted, false), lp(bottom = 10))
         bots.forEach { bot ->
-            val linked = TelegramConfigStore.groups(this).count { it.botId == bot.id }
+            val linkedGroups = TelegramConfigStore.groups(this).filter { it.botId == bot.id }
+            val linked = linkedGroups.size
+            val expanded = expandedTelegramBots.contains(bot.id)
             val c = card()
             c.addView(rowOf(label("🤖  " + bot.name.ifBlank { "Telegram Bot" }, 16, white, true),
                 label("$linked " + tr("مجموعات", "groups"), 11, gold, true)))
             c.addView(label(tr("رمز البوت محفوظ بشكل مشفر على الجهاز", "Bot token is stored securely on this device"),
                 11, muted, false), lp(top = 6))
+            c.addView(secondaryButton(
+                (if (expanded) "⌃  " else "⌄  ") + tr("عرض المجموعات المرتبطة بهذا البوت", "Show groups linked to this bot")
+            ) {
+                if (expanded) expandedTelegramBots.remove(bot.id) else expandedTelegramBots.add(bot.id)
+                showPage(1)
+            }, lp(top = 10))
+            if (expanded) {
+                val groupPanel = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(10), dp(10), dp(10), dp(10))
+                    background = rounded(panel2, 15)
+                }
+                groupPanel.addView(label(tr("المجموعات المرتبطة", "LINKED GROUPS"), 10, gold, true))
+                if (linkedGroups.isEmpty()) {
+                    groupPanel.addView(label(tr("لا توجد مجموعات مرتبطة بهذا البوت.", "No groups are linked to this bot."),
+                        12, muted, false), lp(top = 7))
+                } else {
+                    linkedGroups.forEach { group ->
+                        val groupRow = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(dp(8), dp(8), dp(8), dp(8))
+                        }
+                        val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                        details.addView(label(group.name, 13, white, true))
+                        val kind = if (group.isMain) tr("المجموعة العامة", "Main group")
+                            else group.service.ifBlank { tr("مجموعة خدمة", "Service group") }
+                        details.addView(label(kind + " · " +
+                            if (group.enabled) tr("مفعّلة", "Enabled") else tr("متوقفة", "Disabled"),
+                            10, muted, false), lp(top = 3))
+                        groupRow.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+                        groupRow.addView(secondaryButton(tr("تعديل", "Edit")) { showGroupDialog(group, bot.id) },
+                            LinearLayout.LayoutParams(dp(76), dp(38)).apply { marginStart = dp(8) })
+                        groupPanel.addView(groupRow)
+                    }
+                }
+                groupPanel.addView(primaryButton("+  " + tr("إضافة مجموعة لهذا البوت", "Add a group to this bot")) {
+                    showGroupDialog(null, bot.id)
+                }, lp(top = 8))
+                c.addView(groupPanel, lp(top = 9))
+            }
             c.addView(secondaryButton(tr("تعديل بيانات البوت", "Edit bot details")) { showBotDialog(bot) }, lp(top = 10))
             c.addView(secondaryButton(tr("حذف البوت", "Delete bot")) {
                 val hasGroups = TelegramConfigStore.groups(this).any { it.botId == bot.id }
