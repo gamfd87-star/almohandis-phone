@@ -207,7 +207,7 @@ main{padding:28px;max-width:1400px;width:100%;margin:auto}
 <script>
 const el=id=>document.getElementById(id);let licenses=[],installations=[];
 const auth=()=>({authorization:"Bearer "+el("key").value,"content-type":"application/json"});
-async function api(path,method="GET",body){const r=await fetch(path,{method,headers:auth(),body:body?JSON.stringify(body):undefined,cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.message||"تعذر تنفيذ الطلب");return d}
+async function api(path,method="GET",body){const prefix=location.pathname.startsWith("/license-api")?"/license-api":"";const r=await fetch(prefix+path,{method,headers:auth(),body:body?JSON.stringify(body):undefined,cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.message||"تعذر تنفيذ الطلب");return d}
 function cell(row,value){const td=document.createElement("td");td.textContent=value==null||value===""?"—":String(value);row.appendChild(td);return td}
 function table(headers,rows){const t=document.createElement("table"),h=document.createElement("tr");headers.forEach(v=>{const th=document.createElement("th");th.textContent=v;h.appendChild(th)});t.appendChild(h);rows.forEach(values=>{const tr=document.createElement("tr");values.forEach(v=>{if(v instanceof Node){const td=document.createElement("td");td.appendChild(v);tr.appendChild(td)}else cell(tr,v)});t.appendChild(tr)});return t}
 function badge(text,kind=""){const s=document.createElement("span");s.className="pill "+kind;s.textContent=text;return s}
