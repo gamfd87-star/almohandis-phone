@@ -349,11 +349,25 @@ class MainActivity : Activity() {
             summary.addView(label(tr("كل إعداد في قسم مستقل", "Every setting in its own section"), 20, white, true), lp(top = 5))
             summary.addView(label(tr("لن تحتاج إلى التمرير بين قوائم طويلة. افتح القسم المطلوب فقط.", "No more scrolling through long lists. Open only the section you need."),
                 12, muted, false), lp(top = 6))
-            summary.addView(rowOf(
-                statMini(tr("البوتات", "BOTS"), bots.size.toString()),
-                statMini(tr("المجموعات", "GROUPS"), groups.size.toString()),
-                statMini(tr("مفعّلة", "ACTIVE"), enabledGroups.toString())
-            ), lp(top = 14))
+            val counts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            listOf(
+                tr("البوتات", "BOTS") to bots.size.toString(),
+                tr("المجموعات", "GROUPS") to groups.size.toString(),
+                tr("مفعّلة", "ACTIVE") to enabledGroups.toString()
+            ).forEach { item ->
+                val metric = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    background = rounded(panel2, 13)
+                    setPadding(dp(8), dp(9), dp(8), dp(9))
+                    addView(label(item.second, 18, gold, true))
+                    addView(label(item.first, 9, muted, true), lp(top = 3))
+                }
+                counts.addView(metric, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    marginStart = dp(3); marginEnd = dp(3)
+                })
+            }
+            summary.addView(counts, lp(top = 14))
             content.addView(summary, lp(bottom = 12))
 
             telegramSectionTile("🤖", tr("البوتات", "Bots"), tr("إضافة البوتات وتعديلها وحذفها", "Add, edit and remove Telegram bots"),
