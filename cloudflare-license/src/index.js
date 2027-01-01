@@ -13,10 +13,9 @@ async function sha256(value) {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 async function isAdmin(request, env) {
-  const actor = await adminActor(request, env);
-  if (actor) return actor.role === "owner" || hasPermission(actor, "licenses.read");
-  const supplied = request.headers.get("authorization") || "";
-  return Boolean(env.ADMIN_API_KEY) && supplied === `Bearer ${env.ADMIN_API_KEY}`;
+  // Every administrative API call must belong to an authenticated owner or staff session.
+  // Individual endpoints enforce their own granular permission after this check.
+  return Boolean(await adminActor(request, env));
 }
 function makeCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
