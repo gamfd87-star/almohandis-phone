@@ -142,7 +142,7 @@ button,input{font:inherit}button{cursor:pointer;border:0;border-radius:10px;padd
 button:disabled{opacity:.5;cursor:not-allowed}.danger{background:#7f1d1d;color:#fff}.secondary{background:#26364b;color:#e5edf7}
 .shell{display:grid;grid-template-columns:245px minmax(0,1fr);min-height:100vh}
 aside{background:#101b2b;border-left:1px solid #26364b;padding:22px 16px;display:flex;flex-direction:column;gap:22px}
-.brand{display:flex;align-items:center;gap:12px;padding:8px}.logo{width:48px;height:48px;border-radius:14px;object-fit:cover;background:#fff;border:1px solid #38516e;box-shadow:0 5px 18px #0005}.brand-logo{width:48px;height:48px;border-radius:14px;object-fit:cover;background:#fff;border:1px solid #38516e;box-shadow:0 5px 18px #0005}.brand strong{letter-spacing:.1px}.brand small{display:block;margin-top:4px}
+.brand{display:flex;align-items:center;gap:12px;padding:8px}.logo{width:48px;height:48px;border-radius:14px;object-fit:cover;background:#fff;border:1px solid #38516e;box-shadow:0 5px 18px #0005}.brand-logo{width:48px;height:48px;display:block;flex:0 0 48px;border-radius:14px;background:#fff url("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAA") center/cover no-repeat;border:1px solid #38516e;box-shadow:0 5px 18px #0005}.brand strong{letter-spacing:.1px}.brand small{display:block;margin-top:4px}
 .brand strong{display:block;font-size:15px}.brand small{color:#9fb0c5}
 nav{display:grid;gap:7px}nav button{background:transparent;color:#b8c7d9;text-align:right;font-weight:500}nav button.active,nav button:hover{background:#20324a;color:#fff}
 .aside-note{margin-top:auto;border:1px solid #30435d;background:#17263a;border-radius:13px;padding:13px;color:#aebdd0;font-size:12px;line-height:1.8}
