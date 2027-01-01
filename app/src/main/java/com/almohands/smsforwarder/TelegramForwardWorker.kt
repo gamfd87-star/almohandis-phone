@@ -13,6 +13,21 @@ import java.util.Locale
 
 class TelegramForwardWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
+        val historyId = inputData.getString("history_id").orEmpty()
+        return try {
+            forwardSms()
+        } catch (error: Exception) {
+            val context = applicationContext
+            val detail = error.message ?: error.javaClass.simpleName
+            SmsHistoryStore.update(context, historyId, "failed")
+            context.getSharedPreferences("forwarder", Context.MODE_PRIVATE).edit()
+                .putString("last_forward_error", "استثناء أثناء تحويل SMS: $detail")
+                .apply()
+            Result.retry()
+        }
+    }
+
+    private fun forwardSms(): Result {
         val context = applicationContext
         val prefs = context.getSharedPreferences("forwarder", Context.MODE_PRIVATE)
         val historyId = inputData.getString("history_id").orEmpty()
