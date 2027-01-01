@@ -494,7 +494,7 @@ class MainActivity : Activity() {
         }
         filterCard.addView(keywordInput, LinearLayout.LayoutParams(-1, dp(86)).apply { topMargin = dp(8) })
         filterCard.addView(primaryButton(tr("حفظ كلمات الفلترة", "Save keyword filter")) {
-            val words = keywordInput.text.toString().split(',', ';', '\\n')
+            val words = keywordInput.text.toString().split(',', ';', '\n')
                 .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             prefs.edit().putString("keywords", words.joinToString(",")).apply()
             Toast.makeText(this, tr("تم حفظ فلترة المحتوى", "Content filter saved"), Toast.LENGTH_SHORT).show()
