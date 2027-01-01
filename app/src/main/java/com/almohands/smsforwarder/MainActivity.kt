@@ -412,7 +412,7 @@ class MainActivity : Activity() {
         details.addView(label(subtitle, 11, muted, false), lp(top = 4))
         row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
         if (count.isNotBlank()) row.addView(label(count, 17, gold, true))
-        row.addView(label("›", 25, muted, true), lp(start = 8))
+        row.addView(label("›", 25, muted, true), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
         tile.addView(row)
         content.addView(tile, lp(bottom = 9))
     }
