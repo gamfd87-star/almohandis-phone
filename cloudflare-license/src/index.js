@@ -256,7 +256,7 @@ async function audit(env, actor, action, target=null, details={}) {
   await env.DB.prepare("INSERT INTO admin_audit_logs(actor_user_id,actor_username,action,target_user_id,details_json,created_at) VALUES(?,?,?,?,?,?)")
     .bind(actor?.id||null,actor?.username||"system",action,target,JSON.stringify(details),nowIso()).run();
 }
-const hasPermission=(actor,p)=>actor?.role==="owner" || (JSON.parse(actor?.permissions_json||"[]").includes(p));
+const hasPermission=(actor,p)=>{if(actor?.role==="owner")return true;try{return Array.isArray(JSON.parse(actor?.permissions_json||"[]"))&&JSON.parse(actor?.permissions_json||"[]").includes(p)}catch(_){return false}};
 async function adminAuthRoutes(request, env, url) {
   const path=url.pathname, method=request.method;
   if(path==="/api/admin/auth/setup" && method==="POST") {
@@ -352,12 +352,12 @@ export default {
 
       if (url.pathname.startsWith("/api/admin/")) {
         if (!(await isAdmin(request, env))) return fail("غير مصرح", 401);
-        if (url.pathname === "/api/admin/licenses" && request.method === "GET") {
+        if (url.pathname === "/api/admin/licenses" && request.method === "GET") {\n          const actor = await adminActor(request, env);\n          if (actor && !hasPermission(actor, "licenses.read")) return fail("لا تملك صلاحية عرض التراخيص", 403);
           const { results = [] } = await env.DB.prepare(`SELECT id,duration_days,device_id,activated_at,expires_at,revoked_at,note,created_at
             FROM licenses ORDER BY id DESC LIMIT 200`).all();
           return json({ ok: true, licenses: results });
         }
-        if (url.pathname === "/api/admin/installations" && request.method === "GET") {
+        if (url.pathname === "/api/admin/installations" && request.method === "GET") {\n          const actor = await adminActor(request, env);\n          if (actor && !hasPermission(actor, "devices.read")) return fail("لا تملك صلاحية عرض الأجهزة", 403);
           const { results = [] } = await env.DB.prepare(`SELECT device_id,trial_started_at,created_at
             FROM installations ORDER BY created_at DESC LIMIT 200`).all();
           const now = nowIso();
@@ -367,7 +367,7 @@ export default {
           });
           return json({ ok: true, installations });
         }
-        if (url.pathname === "/api/admin/licenses" && request.method === "POST") {
+        if (url.pathname === "/api/admin/licenses" && request.method === "POST") {\n          const actor = await adminActor(request, env);\n          if (actor && !hasPermission(actor, "licenses.write")) return fail("لا تملك صلاحية إصدار التراخيص", 403);
           const body = await request.json().catch(() => null);
           const days = Number(body?.durationDays);
           if (!Number.isInteger(days) || days < 1 || days > 3650) return fail("المدة يجب أن تكون بين يوم و3650 يوماً");
@@ -378,7 +378,7 @@ export default {
           return json({ ok: true, code });
         }
         const match = url.pathname.match(/^\/api\/admin\/licenses\/(\d+)\/revoke$/);
-        if (match && request.method === "POST") {
+        if (match && request.method === "POST") {\n          const actor = await adminActor(request, env);\n          if (actor && !hasPermission(actor, "licenses.write")) return fail("لا تملك صلاحية إيقاف التراخيص", 403);
           const result = await env.DB.prepare("UPDATE licenses SET revoked_at=? WHERE id=? AND revoked_at IS NULL")
             .bind(nowIso(), Number(match[1])).run();
           return json({ ok: true, changed: result.meta?.changes || 0 });
