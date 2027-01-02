@@ -204,7 +204,8 @@ class MainActivity : Activity() {
             1 -> tr("وجهات التحويل", "Destinations")
             2 -> tr("إدارة الشرائح", "SIM management")
             3 -> tr("سجل الرسائل", "Message history")
-            else -> tr("مركز المهندس فون", "Almohands Center")
+            4 -> tr("مركز المهندس فون", "Almohands Center")
+            else -> tr("الدعم الفني والمشاكل", "Support & troubleshooting")
         }
         content.removeAllViews()
         when (index) {
@@ -212,7 +213,8 @@ class MainActivity : Activity() {
             1 -> destinationsPage()
             2 -> simsPage()
             3 -> activityPage()
-            else -> morePage()
+            4 -> morePage()
+            else -> supportPage()
         }
         buildShellNavOnly()
     }
@@ -836,8 +838,128 @@ class MainActivity : Activity() {
         backupCard.addView(secondaryButton(tr("استعادة من نسخة احتياطية", "Restore from backup")) { chooseBackupFile() }, lp(top = 7))
         backupCard.addView(label(tr("تنبيه: ملف النسخة يحتوي رموز البوتات. احفظه بأمان ولا تشاركه. الاستعادة تستبدل الإعدادات الحالية بعد تأكيدك.", "Warning: the backup contains bot tokens. Keep it private. Restoring replaces current settings after confirmation."), 10, muted, false), lp(top = 9))
         content.addView(backupCard, lp(bottom = 12))
+        content.addView(actionRow("✉", tr("الدعم الفني والمشاكل", "Support & troubleshooting"), tr("أرسل مشكلتك للإدارة حتى إذا لم يكن الجهاز مرخصاً", "Contact support even if this device is not licensed")) { showPage(5) }, lp(bottom = 8))
         content.addView(actionRow("♧", tr("الخصوصية والأمان", "Privacy and security"), tr("تعرف على طريقة معالجة الرسائل", "Learn how messages are handled")) { showHelp(tr("تتم معالجة الرسائل على هاتفك ثم إرسالها إلى وجهات Telegram التي تضيفها. قد تتضمن الرسائل بيانات حساسة؛ أضف وجهات تثق بها فقط. لا تشارك BOT TOKEN مع أحد.", "Messages are processed on your phone and sent to the Telegram destinations you configure. SMS may contain sensitive data; only add trusted destinations. Never share your BOT TOKEN.")) }, lp(bottom = 8))
                 content.addView(brandFooter(), lp(top = 12))
+    }
+
+
+    private fun supportPage() {
+        content.addView(sectionHeader(tr("كيف نساعدك؟", "How can we help?"),
+            tr("هذه الخدمة متاحة حتى للأجهزة غير المرخصة", "Available even when this device is not licensed")), lp(bottom = 10))
+        val faqCard = card()
+        faqCard.addView(label(tr("المشاكل المحتملة", "COMMON ISSUES"), 11, orange, true))
+        val faqItems = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        faqCard.addView(faqItems, lp(top = 8))
+        content.addView(faqCard, lp(bottom = 12))
+        Thread {
+            try {
+                val items = SupportApi.faq(this@MainActivity)
+                runOnUiThread {
+                    faqItems.removeAllViews()
+                    if (items.length() == 0) {
+                        val defaults = listOf(
+                            Pair(tr("الرسائل لا تصل إلى Telegram", "Messages are not reaching Telegram"), tr("تأكد من منح إذن استقبال SMS، وأن التحويل مفعّل، وأن البوت مضاف إلى المجموعة مع صلاحية إرسال الرسائل، ثم افحص اتصال الإنترنت.", "Check SMS permission, enable forwarding, ensure the bot is in the group with permission to send messages, and check internet access.")),
+                            Pair(tr("البوت لا يرسل إلى المجموعة", "The bot cannot post to the group"), tr("تأكد من صحة BOT TOKEN وChat ID، وأن البوت لم يُحذف من المجموعة ولم يتم تقييد صلاحياته.", "Verify the BOT TOKEN and Chat ID, and make sure the bot is still in the group and can post.")),
+                            Pair(tr("رسائل شريحة لا يتم تحويلها", "One SIM is not forwarding"), tr("افتح إعدادات الشرائح وتأكد من تفعيل الشريحة المطلوبة وعدم استبعادها من قواعد التوجيه.", "Open SIM settings and make sure the required SIM is enabled and not excluded by routing rules.")),
+                            Pair(tr("يتوقف التحويل عند إغلاق التطبيق", "Forwarding stops when the app closes"), tr("اسمح للتطبيق بالعمل في الخلفية، وأوقف تحسين البطارية عنه، وتأكد من عدم تقييد بيانات الخلفية.", "Allow background activity, exclude the app from battery optimization, and allow background data.")),
+                            Pair(tr("لا أستطيع إرسال طلب الدعم", "I cannot send a support request"), tr("تحقق من اتصال الإنترنت ثم أعد المحاولة. خدمة الدعم متاحة حتى إذا لم يكن الجهاز مرخصاً.", "Check your internet connection and retry. Support remains available even without a device license."))
+                        )
+                        defaults.forEach { (title, answer) ->
+                            faqItems.addView(actionRow("?", title, answer) { showHelp(answer) }, lp(bottom = 7))
+                        }
+                    }
+                    for (i in 0 until items.length()) {
+                        val item = items.getJSONObject(i)
+                        faqItems.addView(actionRow("?", item.optString("title"), item.optString("answer")) {
+                            showHelp(item.optString("answer"))
+                        }, lp(bottom = 7))
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread { faqItems.addView(label(tr("تعذر تحميل الحلول الآن. يمكنك إرسال المشكلة مباشرة.", "Could not load solutions. You can still contact support."), 12, muted, false)) }
+            }
+        }.start()
+
+        val form = card()
+        form.addView(label(tr("أرسل مشكلة أخرى إلى الإدارة", "SEND AN ISSUE TO ADMINISTRATION"), 11, orange, true))
+        val subject = EditText(this).apply {
+            hint = tr("عنوان المشكلة (اختياري)", "Issue title (optional)")
+            setTextColor(white)
+            setHintTextColor(muted)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(panel2, 12)
+        }
+        val message = EditText(this).apply {
+            hint = tr("اشرح المشكلة بالتفصيل…", "Describe the issue…")
+            minLines = 4
+            gravity = Gravity.TOP or Gravity.START
+            setTextColor(white)
+            setHintTextColor(muted)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(panel2, 12)
+        }
+        val notice = label("", 11, muted, false)
+        val requests = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        form.addView(subject, lp(top = 10, bottom = 8))
+        form.addView(message, lp(bottom = 8))
+        form.addView(primaryButton(tr("إرسال إلى الإدارة", "Send to administration")) {
+            val issue = message.text.toString().trim()
+            if (issue.length < 5) {
+                notice.text = tr("اكتب تفاصيل المشكلة أولاً (5 أحرف على الأقل).", "Please describe the issue (at least 5 characters).")
+            } else {
+                notice.text = tr("جارٍ إرسال الطلب…", "Sending…")
+                Thread {
+                    try {
+                        SupportApi.create(this@MainActivity, subject.text.toString(), issue)
+                        runOnUiThread {
+                            notice.text = tr("تم إرسال المشكلة. سيظهر رد الإدارة في قسم طلباتي أدناه.", "Issue sent. The administration reply will appear in My requests below.")
+                            subject.text.clear()
+                            message.text.clear()
+                            loadMySupportReplies(requests)
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { notice.text = e.message ?: tr("تعذر الإرسال.", "Could not send.") }
+                    }
+                }.start()
+            }
+        }, lp(bottom = 8))
+        form.addView(notice)
+        content.addView(form, lp(bottom = 12))
+
+        val requestsCard = card()
+        requestsCard.addView(label(tr("طلباتي وردود الإدارة", "MY REQUESTS & REPLIES"), 11, orange, true))
+        requestsCard.addView(requests, lp(top = 8))
+        content.addView(requestsCard)
+        loadMySupportReplies(requests)
+    }
+
+    private fun loadMySupportReplies(target: LinearLayout) {
+        Thread {
+            try {
+                val tickets = SupportApi.list(this@MainActivity)
+                runOnUiThread {
+                    target.removeAllViews()
+                    if (tickets.length() == 0) target.addView(label(tr("لا توجد طلبات سابقة.", "No previous requests."), 12, muted, false))
+                    for (i in 0 until tickets.length()) {
+                        val ticket = tickets.getJSONObject(i)
+                        val item = card()
+                        item.addView(label(ticket.optString("subject") + " • " + ticket.optString("status"), 13, white, true))
+                        item.addView(label(ticket.optString("message"), 12, muted, false), lp(top = 5))
+                        val replies = ticket.optJSONArray("replies") ?: JSONArray()
+                        for (j in 0 until replies.length()) {
+                            val reply = replies.getJSONObject(j)
+                            if (reply.optString("sender_role") == "admin") {
+                                item.addView(label(tr("رد الإدارة: ", "Admin reply: ") + reply.optString("message"), 12, orange, false), lp(top = 7))
+                            }
+                        }
+                        target.addView(item, lp(bottom = 8))
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread { target.addView(label(tr("تعذر تحديث الطلبات الآن.", "Could not refresh requests now."), 12, muted, false)) }
+            }
+        }.start()
     }
 
     private var backupPayload: String? = null

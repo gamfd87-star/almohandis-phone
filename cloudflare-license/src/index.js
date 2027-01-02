@@ -715,6 +715,7 @@ main{padding:28px;max-width:1400px;width:100%;margin:auto}
    <button data-page="licenses">◇　التراخيص</button>
    <button data-page="messages">✉　الرسائل والتقارير</button>
    <button data-page="staff" id="staffNav" class="hidden">♙　إدارة الموظفين</button>
+   <button data-page="support" id="supportNav" class="hidden">♧　دعم العملاء</button>
   </nav>
   <div class="aside-note">حماية وخصوصية<br>لا يتم إرسال محتوى SMS أو رموز Telegram إلى لوحة الإدارة.</div>
   <button id="logoutBtn" class="secondary">تسجيل الخروج</button>
@@ -785,17 +786,20 @@ main{padding:28px;max-width:1400px;width:100%;margin:auto}
      <label><input type="checkbox" value="staff.write"> إدارة الموظفين</label>
      <label><input type="checkbox" value="audit.read"> عرض سجل العمليات</label>
      <label><input type="checkbox" value="settings.write"> تعديل الإعدادات</label>
+     <label><input type="checkbox" value="support.read"> عرض طلبات دعم العملاء</label>
+     <label><input type="checkbox" value="support.reply"> الرد على العملاء وإدارة الطلبات</label>
     </div>
     <button id="createStaffBtn">إنشاء حساب الموظف</button><div id="staffNotice" class="notice" role="status"></div>
    </section>
    <section class="panel"><div class="section-title"><h2>حسابات الموظفين</h2><button id="refreshStaffBtn" class="secondary">تحديث</button></div><div id="staffTable" class="table-wrap"></div></section>
   </section>
+  <section id="supportPage" class="hidden"><section class="panel"><div class="section-title"><h2>طلبات دعم العملاء</h2><button id="refreshSupportBtn" class="secondary">تحديث</button></div><div id="supportNotice" class="notice"></div><div id="supportTickets"></div></section></section>
   <div id="globalNotice" class="notice"></div>
  </main>
 </div>
 <script>
 const el=id=>document.getElementById(id);let licenses=[],installations=[];
-let adminToken=sessionStorage.getItem("almohands_admin_session")||"",currentAdminUser=null;const auth=()=>({authorization:"Bearer "+adminToken,"content-type":"application/json"});const can=p=>currentAdminUser?.role==="owner"||(currentAdminUser?.permissions||[]).includes(p);function applyPermissions(){el("staffNav").classList.toggle("hidden",currentAdminUser?.role!=="owner");document.querySelector('nav button[data-page="devices"]').classList.toggle("hidden",!can("devices.read"));document.querySelector('nav button[data-page="licenses"]').classList.toggle("hidden",!can("licenses.read"));el("createBtn").classList.toggle("hidden",!can("licenses.write"));}
+let adminToken=sessionStorage.getItem("almohands_admin_session")||"",currentAdminUser=null;const auth=()=>({authorization:"Bearer "+adminToken,"content-type":"application/json"});const can=p=>currentAdminUser?.role==="owner"||(currentAdminUser?.permissions||[]).includes(p);function applyPermissions(){el("staffNav").classList.toggle("hidden",currentAdminUser?.role!=="owner");el("supportNav").classList.toggle("hidden",!can("support.read"));document.querySelector('nav button[data-page="devices"]').classList.toggle("hidden",!can("devices.read"));document.querySelector('nav button[data-page="licenses"]').classList.toggle("hidden",!can("licenses.read"));el("createBtn").classList.toggle("hidden",!can("licenses.write"));}
 async function api(path,method="GET",body){const prefix=location.pathname.startsWith("/license-api")?"/license-api":"";const r=await fetch(prefix+path,{method,headers:auth(),body:body?JSON.stringify(body):undefined,cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.message||"تعذر تنفيذ الطلب");return d}
 function cell(row,value){const td=document.createElement("td");td.textContent=value==null||value===""?"—":String(value);row.appendChild(td);return td}
 function table(headers,rows){const t=document.createElement("table"),h=document.createElement("tr");headers.forEach(v=>{const th=document.createElement("th");th.textContent=v;h.appendChild(th)});t.appendChild(h);rows.forEach(values=>{const tr=document.createElement("tr");values.forEach(v=>{if(v instanceof Node){const td=document.createElement("td");td.appendChild(v);tr.appendChild(td)}else cell(tr,v)});t.appendChild(tr)});return t}
@@ -826,9 +830,30 @@ async function recoverOwner(){
 async function login(){el("loginNotice").textContent="جارٍ التحقق…";try{const prefix=location.pathname.startsWith("/license-api")?"/license-api":"";const r=await fetch(prefix+"/api/admin/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({username:el("username").value,password:el("key").value}),cache:"no-store"});const d=await r.json();if(!r.ok)throw Error((d.message||"تعذر تسجيل الدخول")+(d.errorId?" (رقم تتبع الخطأ: "+d.errorId+")":""));if(!d.token)throw Error("لم يُرجع الخادم رمز جلسة صالحاً");adminToken=d.token;sessionStorage.setItem("almohands_admin_session",adminToken);const me=await api("/api/admin/auth/me");currentAdminUser=me.user;applyPermissions();el("loginView").classList.add("hidden");el("loginView").hidden=true;el("appView").classList.remove("hidden");el("appView").hidden=false;el("appView").removeAttribute("inert");el("appView").setAttribute("aria-hidden","false");el("appView").style.removeProperty("display");el("globalNotice").textContent="تم تسجيل الدخول. جارٍ تحميل البيانات…";try{await load()}catch(loadError){el("globalNotice").textContent="تم تسجيل الدخول، لكن تعذر تحميل بعض البيانات: "+loadError.message}}catch(e){adminToken="";currentAdminUser=null;sessionStorage.removeItem("almohands_admin_session");el("appView").classList.add("hidden");el("appView").hidden=true;el("appView").setAttribute("inert","");el("appView").setAttribute("aria-hidden","true");el("appView").style.setProperty("display","none","important");el("loginView").classList.remove("hidden");el("loginView").hidden=false;el("loginNotice").textContent=e.message}}
 async function create(){el("licenseNotice").textContent="";el("newCode").classList.add("hidden");try{const days=Number(el("days").value);if(!Number.isInteger(days)||days<1||days>3650)throw Error("المدة يجب أن تكون بين 1 و3650 يوماً");const d=await api("/api/admin/licenses","POST",{durationDays:days,note:el("note").value});el("newCode").textContent="رمز التفعيل (احفظه الآن): "+d.code;el("newCode").classList.remove("hidden");await load()}catch(e){el("licenseNotice").textContent=e.message}}
 async function revoke(id){if(!confirm("هل تريد إيقاف هذا الترخيص؟"))return;try{await api("/api/admin/licenses/"+id+"/revoke","POST",{});await load()}catch(e){el("globalNotice").textContent=e.message}}
-function page(name){["dashboard","devices","licenses","messages","staff"].forEach(p=>el(p+"Page").classList.toggle("hidden",p!==name));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===name));el("pageTitle").textContent=({dashboard:"لوحة التحكم",devices:"إدارة الأجهزة",licenses:"إدارة التراخيص",messages:"الرسائل والتقارير",staff:"إدارة الموظفين"})[name];if(name==="staff")loadStaff().catch(e=>el("staffNotice").textContent=e.message)}
+function page(name){["dashboard","devices","licenses","messages","staff","support"].forEach(p=>el(p+"Page").classList.toggle("hidden",p!==name));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===name));el("pageTitle").textContent=({dashboard:"لوحة التحكم",devices:"إدارة الأجهزة",licenses:"إدارة التراخيص",messages:"الرسائل والتقارير",staff:"إدارة الموظفين",support:"دعم العملاء"})[name];if(name==="staff")loadStaff().catch(e=>el("staffNotice").textContent=e.message);if(name==="support")loadSupport().catch(e=>el("supportNotice").textContent=e.message)}
+
+async function loadSupport(){
+ const d=await api("/api/admin/support/tickets"),root=el("supportTickets");root.replaceChildren();
+ if(!(d.tickets||[]).length){root.textContent="لا توجد طلبات دعم حالياً.";return;}
+ for(const t of d.tickets){
+  const box=document.createElement("article");box.className="panel";
+  const h=document.createElement("h3");h.textContent=t.subject+" — "+({new:"جديد",in_progress:"قيد المعالجة",answered:"تمت الإجابة",closed:"مغلق"}[t.status]||t.status);box.append(h);
+  const meta=document.createElement("p");meta.className="muted";meta.textContent="رقم الطلب: "+t.id+" | الجهاز: "+(t.device_label||"غير محدد")+" | "+t.created_at;box.append(meta);
+  const msg=document.createElement("p");msg.style.whiteSpace="pre-wrap";msg.textContent=t.message;box.append(msg);
+  for(const r of (t.replies||[])){const p=document.createElement("p");p.style.whiteSpace="pre-wrap";p.textContent=(r.sender_role==="admin"?"رد الإدارة: ":"رسالة العميل: ")+r.message;box.append(p);}
+  const area=document.createElement("textarea");area.maxLength=2000;area.placeholder="اكتب ردك للعميل…";area.style.cssText="width:100%;min-height:90px;padding:12px;background:#0b1524;color:white;border:1px solid #405570;border-radius:9px";box.append(area);
+  const row=document.createElement("div");row.className="row";
+  const send=document.createElement("button");send.textContent="إرسال الرد";send.addEventListener("click",async()=>{try{await api("/api/admin/support/tickets/"+t.id+"/reply","POST",{message:area.value});area.value="";await loadSupport()}catch(e){el("supportNotice").textContent=e.message}});
+  const status=document.createElement("select");status.style.cssText="padding:10px;background:#0b1524;color:white;border:1px solid #405570;border-radius:9px";
+  for(const [v,l] of [["new","جديد"],["in_progress","قيد المعالجة"],["answered","تمت الإجابة"],["closed","مغلق"]]){const o=document.createElement("option");o.value=v;o.textContent=l;o.selected=v===t.status;status.append(o);}
+  status.addEventListener("change",async()=>{try{await api("/api/admin/support/tickets/"+t.id+"/status","PATCH",{status:status.value});await loadSupport()}catch(e){el("supportNotice").textContent=e.message}});
+  row.append(send,status);box.append(row);root.append(box);
+ }
+}
+
 async function loadStaff(){const d=await api("/api/admin/staff");const rows=(d.staff||[]).map(u=>{const action=document.createElement("button");action.className=u.is_active?"danger":"secondary";action.textContent=u.is_active?"تعطيل":"تفعيل";action.addEventListener("click",async()=>{try{await api("/api/admin/staff/"+u.id,"PATCH",{isActive:!u.is_active});await loadStaff()}catch(e){el("staffNotice").textContent=e.message}});return [u.display_name,u.username,(u.permissions||[]).join("، ")||"بدون صلاحيات",u.is_active?badge("نشط","good"):badge("معطل","bad"),action]});el("staffTable").replaceChildren(rows.length?table(["الاسم","اسم المستخدم","الصلاحيات","الحالة","إجراء"],rows):Object.assign(document.createElement("div"),{className:"empty",textContent:"لا يوجد موظفون حتى الآن"}))}
 async function createStaff(){const permissions=[...el("staffPermissions").querySelectorAll("input:checked")].map(x=>x.value);const body={displayName:el("staffDisplay").value.trim(),username:el("staffUsername").value.trim(),password:el("staffPassword").value,permissions};el("staffNotice").textContent="جارٍ إنشاء الحساب…";try{await api("/api/admin/staff","POST",body);el("staffDisplay").value="";el("staffUsername").value="";el("staffPassword").value="";el("staffPermissions").querySelectorAll("input").forEach(x=>x.checked=false);el("staffNotice").textContent="تم إنشاء حساب الموظف بنجاح.";await loadStaff()}catch(e){el("staffNotice").textContent=e.message}}
+el("refreshSupportBtn").addEventListener("click",()=>loadSupport().catch(e=>el("supportNotice").textContent=e.message));
 el("createStaffBtn").addEventListener("click",createStaff);el("refreshStaffBtn").addEventListener("click",()=>loadStaff().catch(e=>el("staffNotice").textContent=e.message));
 el("loginBtn").addEventListener("click",login);
 el("showRecoveryBtn").addEventListener("click",()=>{el("recoveryPanel").hidden=false;el("recoveryPanel").classList.remove("hidden");el("recoveryNotice").textContent="";});
@@ -841,7 +866,7 @@ document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()
 
 
 const ADMIN_SESSION_MS = 12 * 60 * 60 * 1000;
-const ADMIN_PERMISSIONS = ["devices.read","licenses.read","licenses.write","staff.read","staff.write","audit.read","settings.write"];
+const ADMIN_PERMISSIONS = ["devices.read","licenses.read","licenses.write","staff.read","staff.write","audit.read","settings.write","support.read","support.reply"];
 const randomHex = (n=32) => [...crypto.getRandomValues(new Uint8Array(n))].map(x=>x.toString(16).padStart(2,"0")).join("");
 async function passwordHash(password, salt) {
   const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -971,11 +996,69 @@ export default {
       if (url.pathname === "/api/v1/license/trial/start" && request.method === "POST") return await startTrial(request, env);
       if (url.pathname === "/api/v1/license/activate" && request.method === "POST") return await activateLicense(request, env);
 
+
+      // Public customer support: deliberately no license check.
+      if (url.pathname === "/api/support/faq" && request.method === "GET") {
+        const {results=[]}=await env.DB.prepare("SELECT id,title,answer FROM support_faq WHERE is_active=1 ORDER BY sort_order,id").all();
+        return json({ok:true,faq:results});
+      }
+      if (url.pathname === "/api/support/tickets" && request.method === "POST") {
+        const b=await request.json().catch(()=>null);
+        if(!b || typeof b.clientKey!=="string" || b.clientKey.length<24 || typeof b.message!=="string" || b.message.trim().length<5 || b.message.length>2000) return fail("اكتب المشكلة بشكل صحيح (5 إلى 2000 حرف)");
+        const id=crypto.randomUUID(), now=nowIso(), hash=await sha256(b.clientKey);
+        const subject=String(b.subject||"مشكلة من التطبيق").trim().slice(0,120), message=b.message.trim();
+        await env.DB.prepare("INSERT INTO support_tickets(id,client_key_hash,device_label,subject,message,status,created_at,updated_at) VALUES(?,?,?,?,?,'new',?,?)").bind(id,hash,String(b.deviceLabel||"").slice(0,80),subject,message,now,now).run();
+        await env.DB.prepare("INSERT INTO support_replies(ticket_id,sender_role,message,created_at) VALUES(?,'customer',?,?)").bind(id,message,now).run();
+        return json({ok:true,ticketId:id,status:"new",message:"تم إرسال طلب الدعم"},201);
+      }
+      if (url.pathname === "/api/support/tickets/list" && request.method === "POST") {
+        const b=await request.json().catch(()=>null);
+        if(!b || typeof b.clientKey!=="string" || b.clientKey.length<24) return fail("تعذر التحقق من طلب الدعم",400);
+        const hash=await sha256(b.clientKey);
+        const {results=[]}=await env.DB.prepare("SELECT id,subject,message,status,created_at,updated_at FROM support_tickets WHERE client_key_hash=? ORDER BY updated_at DESC LIMIT 30").bind(hash).all();
+        const tickets=[];
+        for(const t of results){const {results:replies=[]}=await env.DB.prepare("SELECT sender_role,message,created_at FROM support_replies WHERE ticket_id=? ORDER BY id").bind(t.id).all();tickets.push({...t,replies});}
+        return json({ok:true,tickets});
+      }
+
       const authResponse = await adminAuthRoutes(request, env, url);
       if (authResponse) return authResponse;
 
       if (url.pathname.startsWith("/api/admin/")) {
         if (!(await isAdmin(request, env))) return fail("غير مصرح", 401);
+
+        if (url.pathname === "/api/admin/support/tickets" && request.method === "GET") {
+          const actor=await adminActor(request,env);
+          if(!actor || !hasPermission(actor,"support.read")) return fail("لا تملك صلاحية عرض طلبات الدعم",403);
+          const {results=[]}=await env.DB.prepare("SELECT id,device_label,subject,message,status,created_at,updated_at FROM support_tickets ORDER BY CASE status WHEN 'new' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END,updated_at DESC LIMIT 200").all();
+          const tickets=[];
+          for(const t of results){const {results:replies=[]}=await env.DB.prepare("SELECT sender_role,message,created_at FROM support_replies WHERE ticket_id=? ORDER BY id").bind(t.id).all();tickets.push({...t,replies});}
+          return json({ok:true,tickets});
+        }
+        const replyMatch=url.pathname.match(/^\/api\/admin\/support\/tickets\/([0-9a-f-]+)\/reply$/i);
+        if(replyMatch && request.method==="POST"){
+          const actor=await adminActor(request,env);
+          if(!actor || !hasPermission(actor,"support.reply")) return fail("لا تملك صلاحية الرد على العملاء",403);
+          const b=await request.json().catch(()=>null), message=String(b?.message||"").trim();
+          if(!message || message.length>2000) return fail("اكتب رداً من 1 إلى 2000 حرف");
+          const ticket=await env.DB.prepare("SELECT id FROM support_tickets WHERE id=?").bind(replyMatch[1]).first();
+          if(!ticket) return fail("طلب الدعم غير موجود",404);
+          const now=nowIso();
+          await env.DB.prepare("INSERT INTO support_replies(ticket_id,sender_role,message,created_at) VALUES(?,'admin',?,?)").bind(ticket.id,message,now).run();
+          await env.DB.prepare("UPDATE support_tickets SET status='answered',updated_at=? WHERE id=?").bind(now,ticket.id).run();
+          await audit(env,actor,"support.replied",ticket.id);
+          return json({ok:true,message:"تم إرسال الرد للعميل"});
+        }
+        const statusMatch=url.pathname.match(/^\/api\/admin\/support\/tickets\/([0-9a-f-]+)\/status$/i);
+        if(statusMatch && request.method==="PATCH"){
+          const actor=await adminActor(request,env);
+          if(!actor || !hasPermission(actor,"support.reply")) return fail("لا تملك صلاحية تحديث طلب الدعم",403);
+          const b=await request.json().catch(()=>null), status=String(b?.status||"");
+          if(!["new","in_progress","answered","closed"].includes(status)) return fail("حالة الطلب غير صحيحة");
+          await env.DB.prepare("UPDATE support_tickets SET status=?,updated_at=? WHERE id=?").bind(status,nowIso(),statusMatch[1]).run();
+          return json({ok:true});
+        }
+
         if (url.pathname === "/api/admin/licenses" && request.method === "GET") {
           const actor = await adminActor(request, env);
           if (actor && !hasPermission(actor, "licenses.read")) return fail("لا تملك صلاحية عرض التراخيص", 403);
