@@ -817,7 +817,7 @@ const ADMIN_PERMISSIONS = ["devices.read","licenses.read","licenses.write","staf
 const randomHex = (n=32) => [...crypto.getRandomValues(new Uint8Array(n))].map(x=>x.toString(16).padStart(2,"0")).join("");
 async function passwordHash(password, salt) {
   const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(salt),iterations:210000,hash:"SHA-256"},material,256);
+  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(salt),iterations:100000,hash:"SHA-256"},material,256);
   return [...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,"0")).join("");
 }
 async function adminActor(request, env) {
@@ -858,6 +858,23 @@ async function adminAuthRoutes(request, env, url) {
     await env.DB.prepare("INSERT INTO admin_sessions(token_hash,user_id,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?)").bind(await sha256(token),user.id,now,expires,now).run();
     await audit(env,{id:user.id,username:user.username},"auth.login",user.id);
     return json({ok:true,token,expiresAt:expires,user:{id:user.id,username:user.username,displayName:user.display_name,role:user.role,permissions:JSON.parse(user.permissions_json||"[]")}});
+  }
+  if(path==="/api/admin/auth/recover-owner" && method==="POST") {
+    if(!env.OWNER_RECOVERY_SECRET) return fail("استرداد حساب المالك غير مفعّل في إعدادات الخادم",503);
+    const body=await request.json().catch(()=>null);
+    if(!body || body.recoverySecret!==env.OWNER_RECOVERY_SECRET ||
+       typeof body.username!=="string" || typeof body.password!=="string" || body.password.length<14) {
+      return fail("بيانات الاسترداد غير صحيحة أو كلمة المرور أقصر من 14 حرفاً",401);
+    }
+    const user=await env.DB.prepare("SELECT id,username FROM admin_users WHERE role='owner' AND username=? COLLATE NOCASE")
+      .bind(body.username).first();
+    if(!user) return fail("حساب المالك غير موجود",404);
+    const salt=randomHex(16), hash=await passwordHash(body.password,salt), now=nowIso();
+    await env.DB.prepare("UPDATE admin_users SET password_hash=?,password_salt=?,updated_at=? WHERE id=? AND role='owner'")
+      .bind(hash,salt,now,user.id).run();
+    await env.DB.prepare("DELETE FROM admin_sessions WHERE user_id=?").bind(user.id).run();
+    await audit(env,{id:user.id,username:user.username},"owner.password.recovered",user.id);
+    return json({ok:true,message:"تم تحديث كلمة مرور المالك. احذف سر الاسترداد من إعدادات الخادم الآن."});
   }
   if(path==="/api/admin/auth/logout" && method==="POST") {
     const actor=await adminActor(request,env); if(actor){await env.DB.prepare("DELETE FROM admin_sessions WHERE token_hash=?").bind(actor.token_hash).run();await audit(env,actor,"auth.logout",actor.id);}
