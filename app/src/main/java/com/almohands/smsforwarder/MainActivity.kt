@@ -697,46 +697,99 @@ class MainActivity : Activity() {
     }
 
     private fun activityPage() {
-        content.addView(sectionHeader(tr("سجل الرسائل", "MESSAGE HISTORY"), tr("سجل محفوظ على الهاتف دون الحاجة إلى خادم", "History stored locally on this phone; no server required")), lp(bottom = 10))
+        content.addView(sectionHeader(tr("مركز الرسائل", "MESSAGE CENTER"),
+            tr("متابعة الرسائل الواردة ونتائج التحويل من هذا الجهاز", "Review incoming messages and forwarding results on this device")), lp(bottom = 12))
         val records = SmsHistoryStore.all(this)
         val sent = records.count { it.status == "sent" }
         val failed = records.count { it.status == "failed" }
+        val pending = records.count { it.status == "sending" || it.status == "received" }
         val filtered = records.count { it.status.startsWith("filtered") || it.status == "disabled" }
+
         val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        stats.addView(metricCard("01", tr("الإجمالي", "Total"), records.size.toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
-        stats.addView(metricCard("02", tr("تم التحويل", "Forwarded"), sent.toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
-        stats.addView(metricCard("03", tr("لم تُحوّل", "Not forwarded"), (failed + filtered).toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
-        content.addView(stats, lp(bottom = 12))
-        val search = edit(tr("ابحث بالمرسل أو نص الرسالة...", "Search sender or message text..."), false)
+        stats.addView(metricCard("✉", tr("الإجمالي", "Total"), records.size.toString()),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
+        stats.addView(metricCard("✓", tr("ناجحة", "Sent"), sent.toString()),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+        stats.addView(metricCard("!", tr("تحتاج مراجعة", "Review"), (failed + pending).toString()),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
+        content.addView(stats, lp(bottom = 8))
+
+        val summary = card()
+        summary.addView(rowOf(label(tr("ملخص السجل المحلي", "LOCAL ACTIVITY SUMMARY"), 11, orange, true),
+            label(tr("آخر 200 رسالة", "Latest 200 records"), 10, muted, false)))
+        summary.addView(label(tr("تم استبعاد $filtered رسالة حسب الفلاتر أو لأن التحويل كان متوقفاً.", "$filtered records were filtered or received while forwarding was disabled."),
+            12, muted, false), lp(top = 7))
+        content.addView(summary, lp(bottom = 12))
+
+        val search = edit(tr("ابحث بالمرسل أو نص الرسالة أو الشريحة...", "Search sender, message text or SIM..."), false)
         content.addView(search, lp(bottom = 8))
+        val filterCard = card()
+        filterCard.addView(label(tr("تصفية حسب حالة التحويل", "FILTER BY DELIVERY STATUS"), 10, muted, true))
+        val filterOptions = listOf(tr("كل الرسائل", "All messages"), tr("تم التحويل", "Forwarded"),
+            tr("فشل التحويل", "Failed"), tr("قيد المعالجة / مستلمة", "Pending / Received"),
+            tr("مستبعدة / متوقفة", "Filtered / Disabled"))
+        val filterSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, filterOptions)
+            setSelection(0)
+        }
+        filterCard.addView(filterSpinner, lp(top = 5))
+        content.addView(filterCard, lp(bottom = 10))
+
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(list)
-        val render: (String) -> Unit = { query ->
+        var selectedFilter = 0
+        val render: () -> Unit = {
             list.removeAllViews()
-            val items = SmsHistoryStore.all(this).filter { query.isBlank() || it.sender.contains(query, true) || it.body.contains(query, true) || statusLabel(it.status).contains(query, true) }
+            val query = search.text?.toString()?.trim().orEmpty()
+            val all = SmsHistoryStore.all(this).sortedByDescending { it.timestamp }
+            val items = all.filter { item ->
+                val matchesQuery = query.isBlank() || item.sender.contains(query, true) ||
+                    item.body.contains(query, true) || item.simLabel.contains(query, true) ||
+                    statusLabel(item.status).contains(query, true)
+                val matchesStatus = when (selectedFilter) {
+                    1 -> item.status == "sent"
+                    2 -> item.status == "failed"
+                    3 -> item.status == "sending" || item.status == "received"
+                    4 -> item.status.startsWith("filtered") || item.status == "disabled"
+                    else -> true
+                }
+                matchesQuery && matchesStatus
+            }
             if (items.isEmpty()) {
-                list.addView(card().apply { addView(label(tr("لا توجد رسائل مطابقة.", "No matching messages."), 13, muted, false)) })
+                list.addView(card().apply { addView(label(tr("لا توجد رسائل ضمن هذا العرض.", "No messages match this view."), 13, muted, false)) })
             } else items.forEach { item ->
                 val row = card()
-                row.addView(rowOf(label(item.sender.ifBlank { tr("مرسل غير معروف", "Unknown sender") }, 14, white, true), label(statusLabel(item.status), 11, statusColor(item.status), true)))
-                row.addView(label(item.body, 13, white, false), lp(top = 8))
-                row.addView(label("${item.simLabel}  •  ${Date(item.timestamp).toLocaleString()}", 10, muted, false), lp(top = 7))
+                row.addView(rowOf(label(item.sender.ifBlank { tr("مرسل غير معروف", "Unknown sender") }, 14, white, true),
+                    label(statusLabel(item.status), 11, statusColor(item.status), true)))
+                row.addView(label(item.body.ifBlank { tr("لا يوجد نص للعرض", "No message text available") }, 13, white, false), lp(top = 9))
+                val meta = "${item.simLabel.ifBlank { tr("شريحة غير محددة", "SIM unknown") }}  •  ${Date(item.timestamp).toLocaleString()}"
+                row.addView(label(meta, 10, muted, false), lp(top = 8))
                 list.addView(row, lp(bottom = 8))
+            }
+        }
+        filterSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                selectedFilter = position
+                render()
             }
         }
         search.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { render(s?.toString().orEmpty()) }
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { render() }
             override fun afterTextChanged(s: android.text.Editable?) {}
         })
-        render("")
+        render()
+        content.addView(secondaryButton(tr("تحديث السجل", "Refresh history")) { showPage(3) }, lp(top = 6))
         content.addView(secondaryButton(tr("مسح سجل الرسائل", "Clear message history")) {
             android.app.AlertDialog.Builder(this).setTitle(tr("مسح السجل؟", "Clear history?"))
-                .setMessage(tr("سيتم حذف سجل الرسائل المحفوظ على هذا الهاتف فقط.", "This removes only the message history stored on this phone."))
+                .setMessage(tr("سيتم حذف سجل الرسائل المحفوظ على هذا الهاتف فقط. لن تُحذف الرسائل الأصلية من تطبيق الرسائل أو Telegram.",
+                    "Only the local history on this phone will be removed. Original SMS and Telegram messages will remain unchanged."))
                 .setNegativeButton(tr("إلغاء", "Cancel"), null)
                 .setPositiveButton(tr("مسح", "Clear")) { _, _ -> SmsHistoryStore.clear(this); showPage(3) }.show()
         }, lp(top = 8))
-        content.addView(label(tr("يُحفظ آخر 200 سجل على الجهاز. حذف السجل لا يحذف الرسائل الأصلية من تطبيق الرسائل ولا من Telegram.", "The latest 200 records are kept on this device. Clearing this history does not delete original SMS or Telegram messages."), 11, muted, false), lp(top = 8))
+        content.addView(label(tr("الخصوصية: سجل الرسائل ومحتواها محفوظان على هذا الجهاز فقط ولا يتم رفعهما إلى لوحة الإدارة.",
+            "Privacy: message history and content stay on this device and are not uploaded to the admin dashboard."), 11, muted, false), lp(top = 9, bottom = 12))
     }
 
     private fun statusLabel(status: String): String = when (status) {
