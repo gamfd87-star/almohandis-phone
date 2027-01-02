@@ -204,7 +204,8 @@ class MainActivity : Activity() {
             1 -> tr("وجهات التحويل", "Destinations")
             2 -> tr("إدارة الشرائح", "SIM management")
             3 -> tr("سجل الرسائل", "Message history")
-            else -> tr("مركز المهندس فون", "Almohands Center")
+            4 -> tr("مركز المهندس فون", "Almohands Center")
+            else -> tr("الدعم الفني والمشاكل", "Support & troubleshooting")
         }
         content.removeAllViews()
         when (index) {
@@ -212,7 +213,8 @@ class MainActivity : Activity() {
             1 -> destinationsPage()
             2 -> simsPage()
             3 -> activityPage()
-            else -> morePage()
+            4 -> morePage()
+            else -> supportPage()
         }
         buildShellNavOnly()
     }
@@ -836,6 +838,7 @@ class MainActivity : Activity() {
         backupCard.addView(secondaryButton(tr("استعادة من نسخة احتياطية", "Restore from backup")) { chooseBackupFile() }, lp(top = 7))
         backupCard.addView(label(tr("تنبيه: ملف النسخة يحتوي رموز البوتات. احفظه بأمان ولا تشاركه. الاستعادة تستبدل الإعدادات الحالية بعد تأكيدك.", "Warning: the backup contains bot tokens. Keep it private. Restoring replaces current settings after confirmation."), 10, muted, false), lp(top = 9))
         content.addView(backupCard, lp(bottom = 12))
+        content.addView(actionRow("✉", tr("الدعم الفني والمشاكل", "Support & troubleshooting"), tr("أرسل مشكلتك للإدارة حتى إذا لم يكن الجهاز مرخصاً", "Contact support even if this device is not licensed")) { showPage(5) }, lp(bottom = 8))
         content.addView(actionRow("♧", tr("الخصوصية والأمان", "Privacy and security"), tr("تعرف على طريقة معالجة الرسائل", "Learn how messages are handled")) { showHelp(tr("تتم معالجة الرسائل على هاتفك ثم إرسالها إلى وجهات Telegram التي تضيفها. قد تتضمن الرسائل بيانات حساسة؛ أضف وجهات تثق بها فقط. لا تشارك BOT TOKEN مع أحد.", "Messages are processed on your phone and sent to the Telegram destinations you configure. SMS may contain sensitive data; only add trusted destinations. Never share your BOT TOKEN.")) }, lp(bottom = 8))
                 content.addView(brandFooter(), lp(top = 12))
     }
