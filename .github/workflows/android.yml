@@ -3,8 +3,11 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [ "feature/admin-dashboard-v1" ]
+    types: [ opened, synchronize, reopened ]
   push:
-    branches: [ "main", "redesign/pro-dashboard", "feature/whatsapp-local-bridge", "feature/license-system-cloudflare", "feature/telegram-reply-to-sms", "feature/numbered-telegram-replies", "feature/background-replies-premium-ui", "feature/admin-dashboard-v1", "feature/admin-messaging-ui-refresh" ]
+    branches: [ "main", "redesign/pro-dashboard", "feature/whatsapp-local-bridge", "feature/license-system-cloudflare", "feature/telegram-reply-to-sms", "feature/numbered-telegram-replies", "feature/background-replies-premium-ui", "feature/admin-dashboard-v1", "feature/admin-messaging-ui-refresh", "fix/admin-auth-visibility-and-loading" ]
 
 permissions:
   contents: read
