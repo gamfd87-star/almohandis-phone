@@ -889,6 +889,7 @@ class MainActivity : Activity() {
             background = rounded(panel2, 12)
         }
         val notice = label("", 11, muted, false)
+        val requests = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         form.addView(subject, lp(top = 10, bottom = 8))
         form.addView(message, lp(bottom = 8))
         form.addView(primaryButton(tr("إرسال إلى الإدارة", "Send to administration")) {
@@ -917,7 +918,6 @@ class MainActivity : Activity() {
 
         val requestsCard = card()
         requestsCard.addView(label(tr("طلباتي وردود الإدارة", "MY REQUESTS & REPLIES"), 11, orange, true))
-        val requests = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         requestsCard.addView(requests, lp(top = 8))
         content.addView(requestsCard)
         loadMySupportReplies(requests)
