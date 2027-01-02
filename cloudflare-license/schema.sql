@@ -64,3 +64,24 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_logs(created_at DESC);
+
+-- Customer support is intentionally independent of device licensing.
+CREATE TABLE IF NOT EXISTS support_faq (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, answer TEXT NOT NULL,
+ sort_order INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1,
+ created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS support_tickets (
+ id TEXT PRIMARY KEY, client_key_hash TEXT NOT NULL, device_label TEXT NOT NULL DEFAULT '',
+ subject TEXT NOT NULL, message TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'new' CHECK(status IN ('new','in_progress','answered','closed')),
+ created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS support_replies (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ ticket_id TEXT NOT NULL REFERENCES support_tickets(id) ON DELETE CASCADE,
+ sender_role TEXT NOT NULL CHECK(sender_role IN ('customer','admin')),
+ message TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_support_tickets_updated ON support_tickets(updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_support_replies_ticket ON support_replies(ticket_id,id);
