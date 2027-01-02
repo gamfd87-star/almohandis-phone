@@ -971,11 +971,69 @@ export default {
       if (url.pathname === "/api/v1/license/trial/start" && request.method === "POST") return await startTrial(request, env);
       if (url.pathname === "/api/v1/license/activate" && request.method === "POST") return await activateLicense(request, env);
 
+
+      // Public customer support: deliberately no license check.
+      if (url.pathname === "/api/support/faq" && request.method === "GET") {
+        const {results=[]}=await env.DB.prepare("SELECT id,title,answer FROM support_faq WHERE is_active=1 ORDER BY sort_order,id").all();
+        return json({ok:true,faq:results});
+      }
+      if (url.pathname === "/api/support/tickets" && request.method === "POST") {
+        const b=await request.json().catch(()=>null);
+        if(!b || typeof b.clientKey!=="string" || b.clientKey.length<24 || typeof b.message!=="string" || b.message.trim().length<5 || b.message.length>2000) return fail("اكتب المشكلة بشكل صحيح (5 إلى 2000 حرف)");
+        const id=crypto.randomUUID(), now=nowIso(), hash=await sha256(b.clientKey);
+        const subject=String(b.subject||"مشكلة من التطبيق").trim().slice(0,120), message=b.message.trim();
+        await env.DB.prepare("INSERT INTO support_tickets(id,client_key_hash,device_label,subject,message,status,created_at,updated_at) VALUES(?,?,?,?,?,'new',?,?)").bind(id,hash,String(b.deviceLabel||"").slice(0,80),subject,message,now,now).run();
+        await env.DB.prepare("INSERT INTO support_replies(ticket_id,sender_role,message,created_at) VALUES(?,'customer',?,?)").bind(id,message,now).run();
+        return json({ok:true,ticketId:id,status:"new",message:"تم إرسال طلب الدعم"},201);
+      }
+      if (url.pathname === "/api/support/tickets/list" && request.method === "POST") {
+        const b=await request.json().catch(()=>null);
+        if(!b || typeof b.clientKey!=="string" || b.clientKey.length<24) return fail("تعذر التحقق من طلب الدعم",400);
+        const hash=await sha256(b.clientKey);
+        const {results=[]}=await env.DB.prepare("SELECT id,subject,message,status,created_at,updated_at FROM support_tickets WHERE client_key_hash=? ORDER BY updated_at DESC LIMIT 30").bind(hash).all();
+        const tickets=[];
+        for(const t of results){const {results:replies=[]}=await env.DB.prepare("SELECT sender_role,message,created_at FROM support_replies WHERE ticket_id=? ORDER BY id").bind(t.id).all();tickets.push({...t,replies});}
+        return json({ok:true,tickets});
+      }
+
       const authResponse = await adminAuthRoutes(request, env, url);
       if (authResponse) return authResponse;
 
       if (url.pathname.startsWith("/api/admin/")) {
         if (!(await isAdmin(request, env))) return fail("غير مصرح", 401);
+
+        if (url.pathname === "/api/admin/support/tickets" && request.method === "GET") {
+          const actor=await adminActor(request,env);
+          if(!actor || !hasPermission(actor,"support.read")) return fail("لا تملك صلاحية عرض طلبات الدعم",403);
+          const {results=[]}=await env.DB.prepare("SELECT id,device_label,subject,message,status,created_at,updated_at FROM support_tickets ORDER BY CASE status WHEN 'new' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END,updated_at DESC LIMIT 200").all();
+          const tickets=[];
+          for(const t of results){const {results:replies=[]}=await env.DB.prepare("SELECT sender_role,message,created_at FROM support_replies WHERE ticket_id=? ORDER BY id").bind(t.id).all();tickets.push({...t,replies});}
+          return json({ok:true,tickets});
+        }
+        const replyMatch=url.pathname.match(/^\/api\/admin\/support\/tickets\/([0-9a-f-]+)\/reply$/i);
+        if(replyMatch && request.method==="POST"){
+          const actor=await adminActor(request,env);
+          if(!actor || !hasPermission(actor,"support.reply")) return fail("لا تملك صلاحية الرد على العملاء",403);
+          const b=await request.json().catch(()=>null), message=String(b?.message||"").trim();
+          if(!message || message.length>2000) return fail("اكتب رداً من 1 إلى 2000 حرف");
+          const ticket=await env.DB.prepare("SELECT id FROM support_tickets WHERE id=?").bind(replyMatch[1]).first();
+          if(!ticket) return fail("طلب الدعم غير موجود",404);
+          const now=nowIso();
+          await env.DB.prepare("INSERT INTO support_replies(ticket_id,sender_role,message,created_at) VALUES(?,'admin',?,?)").bind(ticket.id,message,now).run();
+          await env.DB.prepare("UPDATE support_tickets SET status='answered',updated_at=? WHERE id=?").bind(now,ticket.id).run();
+          await audit(env,actor,"support.replied",ticket.id);
+          return json({ok:true,message:"تم إرسال الرد للعميل"});
+        }
+        const statusMatch=url.pathname.match(/^\/api\/admin\/support\/tickets\/([0-9a-f-]+)\/status$/i);
+        if(statusMatch && request.method==="PATCH"){
+          const actor=await adminActor(request,env);
+          if(!actor || !hasPermission(actor,"support.reply")) return fail("لا تملك صلاحية تحديث طلب الدعم",403);
+          const b=await request.json().catch(()=>null), status=String(b?.status||"");
+          if(!["new","in_progress","answered","closed"].includes(status)) return fail("حالة الطلب غير صحيحة");
+          await env.DB.prepare("UPDATE support_tickets SET status=?,updated_at=? WHERE id=?").bind(status,nowIso(),statusMatch[1]).run();
+          return json({ok:true});
+        }
+
         if (url.pathname === "/api/admin/licenses" && request.method === "GET") {
           const actor = await adminActor(request, env);
           if (actor && !hasPermission(actor, "licenses.read")) return fail("لا تملك صلاحية عرض التراخيص", 403);
