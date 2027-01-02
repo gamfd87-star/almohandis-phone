@@ -843,6 +843,114 @@ class MainActivity : Activity() {
                 content.addView(brandFooter(), lp(top = 12))
     }
 
+
+    private fun supportPage() {
+        content.addView(sectionHeader(tr("كيف نساعدك؟", "How can we help?"),
+            tr("هذه الخدمة متاحة حتى للأجهزة غير المرخصة", "Available even when this device is not licensed")), lp(bottom = 10))
+        val faqCard = card()
+        faqCard.addView(label(tr("المشاكل المحتملة", "COMMON ISSUES"), 11, orange, true))
+        val faqItems = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        faqCard.addView(faqItems, lp(top = 8))
+        content.addView(faqCard, lp(bottom = 12))
+        Thread {
+            try {
+                val items = SupportApi.faq(this@MainActivity)
+                runOnUiThread {
+                    faqItems.removeAllViews()
+                    if (items.length() == 0) faqItems.addView(label(tr("لا توجد حلول منشورة حالياً. يمكنك إرسال مشكلتك أدناه.", "No solutions published yet. You can report your issue below."), 12, muted, false))
+                    for (i in 0 until items.length()) {
+                        val item = items.getJSONObject(i)
+                        faqItems.addView(actionRow("?", item.optString("title"), item.optString("answer")) {
+                            showHelp(item.optString("answer"))
+                        }, lp(bottom = 7))
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread { faqItems.addView(label(tr("تعذر تحميل الحلول الآن. يمكنك إرسال المشكلة مباشرة.", "Could not load solutions. You can still contact support."), 12, muted, false)) }
+            }
+        }.start()
+
+        val form = card()
+        form.addView(label(tr("أرسل مشكلة أخرى إلى الإدارة", "SEND AN ISSUE TO ADMINISTRATION"), 11, orange, true))
+        val subject = EditText(this).apply {
+            hint = tr("عنوان المشكلة (اختياري)", "Issue title (optional)")
+            setTextColor(white)
+            setHintTextColor(muted)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(panel2, 12)
+        }
+        val message = EditText(this).apply {
+            hint = tr("اشرح المشكلة بالتفصيل…", "Describe the issue…")
+            minLines = 4
+            gravity = Gravity.TOP or Gravity.START
+            setTextColor(white)
+            setHintTextColor(muted)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(panel2, 12)
+        }
+        val notice = label("", 11, muted, false)
+        form.addView(subject, lp(top = 10, bottom = 8))
+        form.addView(message, lp(bottom = 8))
+        form.addView(primaryButton(tr("إرسال إلى الإدارة", "Send to administration")) {
+            val issue = message.text.toString().trim()
+            if (issue.length < 5) {
+                notice.text = tr("اكتب تفاصيل المشكلة أولاً (5 أحرف على الأقل).", "Please describe the issue (at least 5 characters).")
+            } else {
+                notice.text = tr("جارٍ إرسال الطلب…", "Sending…")
+                Thread {
+                    try {
+                        SupportApi.create(this@MainActivity, subject.text.toString(), issue)
+                        runOnUiThread {
+                            notice.text = tr("تم إرسال المشكلة. سيظهر رد الإدارة في قسم طلباتي أدناه.", "Issue sent. The administration reply will appear in My requests below.")
+                            subject.text.clear()
+                            message.text.clear()
+                            loadMySupportReplies(requests)
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { notice.text = e.message ?: tr("تعذر الإرسال.", "Could not send.") }
+                    }
+                }.start()
+            }
+        }, lp(bottom = 8))
+        form.addView(notice)
+        content.addView(form, lp(bottom = 12))
+
+        val requestsCard = card()
+        requestsCard.addView(label(tr("طلباتي وردود الإدارة", "MY REQUESTS & REPLIES"), 11, orange, true))
+        val requests = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        requestsCard.addView(requests, lp(top = 8))
+        content.addView(requestsCard)
+        loadMySupportReplies(requests)
+    }
+
+    private fun loadMySupportReplies(target: LinearLayout) {
+        Thread {
+            try {
+                val tickets = SupportApi.list(this@MainActivity)
+                runOnUiThread {
+                    target.removeAllViews()
+                    if (tickets.length() == 0) target.addView(label(tr("لا توجد طلبات سابقة.", "No previous requests."), 12, muted, false))
+                    for (i in 0 until tickets.length()) {
+                        val ticket = tickets.getJSONObject(i)
+                        val item = card()
+                        item.addView(label(ticket.optString("subject") + " • " + ticket.optString("status"), 13, white, true))
+                        item.addView(label(ticket.optString("message"), 12, muted, false), lp(top = 5))
+                        val replies = ticket.optJSONArray("replies") ?: JSONArray()
+                        for (j in 0 until replies.length()) {
+                            val reply = replies.getJSONObject(j)
+                            if (reply.optString("sender_role") == "admin") {
+                                item.addView(label(tr("رد الإدارة: ", "Admin reply: ") + reply.optString("message"), 12, orange, false), lp(top = 7))
+                            }
+                        }
+                        target.addView(item, lp(bottom = 8))
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread { target.addView(label(tr("تعذر تحديث الطلبات الآن.", "Could not refresh requests now."), 12, muted, false)) }
+            }
+        }.start()
+    }
+
     private var backupPayload: String? = null
     private var pendingRestore: JSONObject? = null
 
