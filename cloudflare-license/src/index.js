@@ -686,6 +686,67 @@ main{padding:28px;max-width:1400px;width:100%;margin:auto}
 .flow-step{padding:13px 14px;margin:10px 0;border-right:3px solid #25b8d0;background:#172b42;border-radius:10px}.flow-step b{color:#e9f5ff}.flow-step p{margin:6px 0 0;line-height:1.8}.privacy-item{padding:13px 0;border-bottom:1px solid #293c55}.privacy-item:last-child{border-bottom:0}.privacy-item b{display:inline-block;margin-right:8px}.privacy-item p{margin:7px 0 0;line-height:1.8}.hidden,[hidden]{display:none!important}.code{font-size:18px;direction:ltr;text-align:left;overflow-wrap:anywhere;color:#fbbf24;background:#0b1524;border-radius:10px;padding:14px}
 @media(max-width:900px){.shell{grid-template-columns:1fr}aside{border-left:0;border-bottom:1px solid #26364b;padding:12px 14px;gap:10px}.brand{padding:4px}nav{display:flex;overflow:auto}nav button{white-space:nowrap}.aside-note{display:none}main{padding:18px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}}
 @media(max-width:480px){main{padding:13px}.top{align-items:flex-start}.top h1{font-size:21px}.stats{gap:8px}.stat{padding:13px}.stat b{font-size:23px}.panel{padding:14px}}
+
+/* Modern light dashboard refresh inspired by the supplied reference */
+:root{font-family:Tahoma,"Segoe UI",Arial,sans-serif;color:#172033;background:#f7f9fc;color-scheme:light}
+html,body{background:#f7f9fc!important;color:#172033}
+body{min-height:100vh;background:#f7f9fc!important}
+button,input,select,textarea{font:inherit}
+button{border:1px solid #d8e0e9;border-radius:9px;padding:9px 14px;background:#fff;color:#344054;font-weight:600;box-shadow:0 1px 2px #1018280a;transition:.18s ease}
+button:hover{border-color:#70c9d8;background:#f0fbfd;color:#087f96}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.danger,.danger{background:#fff1f1;color:#c43e4a;border:1px solid #f3c7cb}
+button.secondary,.secondary{background:#fff;color:#475467;border:1px solid #d8e0e9}
+.shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh;background:#f7f9fc}
+aside{position:sticky;top:0;height:100vh;overflow:auto;background:#fff;border-left:1px solid #e5eaf0;padding:20px 15px;display:flex;flex-direction:column;gap:22px;box-shadow:-5px 0 22px #17203305}
+.brand{display:flex;align-items:center;gap:12px;padding:8px 9px;color:#172033}
+.brand strong{display:block;font-size:16px;font-weight:800}
+.brand small{display:block;color:#8993a4;font-size:11px;margin-top:4px}
+.brand-logo{border-radius:13px;box-shadow:0 4px 14px #1c87921a;border:1px solid #e8edf2}
+nav{display:flex;flex-direction:column;gap:6px}
+nav button{width:100%;text-align:right;background:transparent;border:1px solid transparent;box-shadow:none;padding:12px 13px;color:#586477;font-size:13px;font-weight:500}
+nav button.active,nav button:hover{background:#e8f8fb;border-color:#9de1eb;color:#087e95}
+.aside-note{margin-top:auto;padding:13px;border-radius:12px;background:#f5f8fb;color:#8792a3;font-size:11px;line-height:1.8}
+main{min-width:0;padding:24px 26px 40px;max-width:1680px;width:100%;margin:0 auto}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 2px 19px;margin:-24px -26px 22px;background:#ffffffed;border-bottom:1px solid #e9edf2;backdrop-filter:blur(12px)}
+.top>div{padding-right:26px}.top>button{margin-left:26px}
+.top h1{font-size:22px;margin:0 0 6px;color:#172033;font-weight:800}
+.muted{color:#8993a4;font-size:12px;line-height:1.7}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin:0 0 20px}
+.stat{position:relative;overflow:hidden;min-height:104px;padding:18px 19px;border:1px solid #e5eaf0;border-radius:17px;background:linear-gradient(135deg,#e5f7fb,#fff 82%);box-shadow:0 5px 18px #1a2b4608}
+.stat:nth-child(2){background:linear-gradient(135deg,#e3f8ef,#fff 82%)}
+.stat:nth-child(3){background:linear-gradient(135deg,#fff0f2,#fff 82%)}
+.stat:nth-child(4){background:linear-gradient(135deg,#f2edff,#fff 82%)}
+.stat small{display:block;color:#748094;font-size:12px;margin-bottom:10px}
+.stat b{display:block;color:#172033;font-size:27px;font-weight:800;letter-spacing:-.5px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.panel{background:#fff;border:1px solid #e5eaf0;border-radius:15px;padding:19px;box-shadow:0 4px 16px #17203306;margin-bottom:16px;color:#172033}
+.panel h2,.section-title h2{font-size:16px;color:#1d2939;margin:0;font-weight:800}
+.section-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
+.field{display:flex;flex-direction:column;gap:7px;margin:12px 0}
+label{font-size:12px;color:#667085}
+input,select,textarea{width:100%;min-width:0;border:1px solid #d8e0e9;border-radius:9px;padding:10px 12px;background:#fff;color:#172033;outline:none}
+input:focus,select:focus,textarea:focus{border-color:#52bfd0;box-shadow:0 0 0 3px #52bfd01a}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;min-width:620px}
+.panel table{background:#fff}
+th{background:#f7f9fb;color:#697586;font-weight:700;text-align:right;white-space:nowrap}
+th,td{padding:12px 11px;border-bottom:1px solid #edf0f4}
+td{color:#344054;vertical-align:middle}
+tr:hover td{background:#fbfdfe}
+.panel:has(table){overflow-x:auto}
+.pill{display:inline-flex;align-items:center;padding:5px 9px;border-radius:20px;background:#eef2f6;color:#667085;font-size:11px;white-space:nowrap}
+.pill.good{background:#e8f8ef;color:#16834b}.pill.bad{background:#fff0f0;color:#c43e4a}
+.notice{color:#667085;font-size:12px;margin-top:10px;line-height:1.7}
+.empty{padding:24px;text-align:center;color:#98a2b3;background:#fafbfd;border:1px dashed #dce3eb;border-radius:10px}
+.login{width:min(440px,calc(100% - 28px));margin:7vh auto;background:#fff;border:1px solid #e5eaf0;box-shadow:0 18px 60px #17203312;padding:28px;border-radius:18px}
+.login h1{font-size:21px;color:#172033;margin:24px 0 7px}
+.login>button:not(.secondary){width:100%;background:#0d9bb1;color:#fff;border-color:#0d9bb1;padding:12px}
+.login .brand{padding:0}
+.hidden{display:none!important}
+#globalNotice{padding:0 3px}
+@media(max-width:1100px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.shell{grid-template-columns:220px minmax(0,1fr)}main{padding:20px}.top{margin:-20px -20px 18px}.top>div{padding-right:20px}.top>button{margin-left:20px}}
+@media(max-width:760px){.shell{display:flex;flex-direction:column}aside{position:relative;height:auto;overflow:visible;border-left:0;border-bottom:1px solid #e5eaf0;padding:12px;gap:10px}.brand{padding:4px 7px}nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}nav button{padding:9px;font-size:12px}.aside-note{display:none}#logoutBtn{align-self:flex-start}main{padding:15px}.top{position:relative;margin:-15px -15px 15px;padding:14px 15px}.top>div{padding-right:0}.top>button{margin-left:0}.grid{grid-template-columns:1fr}}
+@media(max-width:480px){.stats{gap:9px}.stat{padding:13px;min-height:90px}.stat b{font-size:22px}.stat small{font-size:11px}.panel{padding:14px}.top h1{font-size:18px}}
 </style></head>
 <body>
 <div id="loginView" class="panel login">
