@@ -857,7 +857,18 @@ class MainActivity : Activity() {
                 val items = SupportApi.faq(this@MainActivity)
                 runOnUiThread {
                     faqItems.removeAllViews()
-                    if (items.length() == 0) faqItems.addView(label(tr("لا توجد حلول منشورة حالياً. يمكنك إرسال مشكلتك أدناه.", "No solutions published yet. You can report your issue below."), 12, muted, false))
+                    if (items.length() == 0) {
+                        val defaults = listOf(
+                            Pair(tr("الرسائل لا تصل إلى Telegram", "Messages are not reaching Telegram"), tr("تأكد من منح إذن استقبال SMS، وأن التحويل مفعّل، وأن البوت مضاف إلى المجموعة مع صلاحية إرسال الرسائل، ثم افحص اتصال الإنترنت.", "Check SMS permission, enable forwarding, ensure the bot is in the group with permission to send messages, and check internet access.")),
+                            Pair(tr("البوت لا يرسل إلى المجموعة", "The bot cannot post to the group"), tr("تأكد من صحة BOT TOKEN وChat ID، وأن البوت لم يُحذف من المجموعة ولم يتم تقييد صلاحياته.", "Verify the BOT TOKEN and Chat ID, and make sure the bot is still in the group and can post.")),
+                            Pair(tr("رسائل شريحة لا يتم تحويلها", "One SIM is not forwarding"), tr("افتح إعدادات الشرائح وتأكد من تفعيل الشريحة المطلوبة وعدم استبعادها من قواعد التوجيه.", "Open SIM settings and make sure the required SIM is enabled and not excluded by routing rules.")),
+                            Pair(tr("يتوقف التحويل عند إغلاق التطبيق", "Forwarding stops when the app closes"), tr("اسمح للتطبيق بالعمل في الخلفية، وأوقف تحسين البطارية عنه، وتأكد من عدم تقييد بيانات الخلفية.", "Allow background activity, exclude the app from battery optimization, and allow background data.")),
+                            Pair(tr("لا أستطيع إرسال طلب الدعم", "I cannot send a support request"), tr("تحقق من اتصال الإنترنت ثم أعد المحاولة. خدمة الدعم متاحة حتى إذا لم يكن الجهاز مرخصاً.", "Check your internet connection and retry. Support remains available even without a device license."))
+                        )
+                        defaults.forEach { (title, answer) ->
+                            faqItems.addView(actionRow("?", title, answer) { showHelp(answer) }, lp(bottom = 7))
+                        }
+                    }
                     for (i in 0 until items.length()) {
                         val item = items.getJSONObject(i)
                         faqItems.addView(actionRow("?", item.optString("title"), item.optString("answer")) {
