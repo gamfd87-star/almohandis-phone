@@ -693,6 +693,18 @@ main{padding:28px;max-width:1400px;width:100%;margin:auto}
  <h1>تسجيل دخول المسؤول</h1><p class="muted">أدخل اسم المستخدم وكلمة المرور المخصصة لحسابك.</p>
  <div class="field"><label for="username">اسم المستخدم</label><input id="username" autocomplete="username" placeholder="اسم المستخدم"></div><div class="field"><label for="key">كلمة المرور</label><input id="key" type="password" autocomplete="current-password" placeholder="كلمة المرور"></div>
  <button id="loginBtn">دخول إلى لوحة الإدارة</button><div id="loginNotice" class="notice" role="status"></div>
+ <button id="showRecoveryBtn" class="secondary" type="button" style="margin-top:14px;width:100%">نسيت كلمة مرور المالك؟ استعادة الحساب</button>
+ <section id="recoveryPanel" class="panel hidden" style="margin-top:14px;padding:16px" hidden>
+  <h2>استعادة حساب المالك</h2>
+  <p class="muted">أدخل سر الاسترداد الذي ضبطته في إعدادات Cloudflare، ثم اختر كلمة مرور جديدة.</p>
+  <div class="field"><label for="recoveryUsername">اسم حساب المالك</label><input id="recoveryUsername" autocomplete="username" value="owner2027"></div>
+  <div class="field"><label for="recoverySecret">سر الاسترداد</label><input id="recoverySecret" type="password" autocomplete="off"></div>
+  <div class="field"><label for="recoveryPassword">كلمة المرور الجديدة (14 حرفاً على الأقل)</label><input id="recoveryPassword" type="password" autocomplete="new-password"></div>
+  <div class="field"><label for="recoveryPasswordConfirm">تأكيد كلمة المرور الجديدة</label><input id="recoveryPasswordConfirm" type="password" autocomplete="new-password"></div>
+  <button id="recoverOwnerBtn" type="button">تحديث كلمة مرور المالك</button>
+  <button id="cancelRecoveryBtn" class="secondary" type="button">إلغاء</button>
+  <div id="recoveryNotice" class="notice" role="status"></div>
+ </section>
 </div>
 <div id="appView" class="shell hidden" hidden aria-hidden="true" inert style="display:none!important">
  <aside>
@@ -798,6 +810,19 @@ const devRows=Array.from(ids).map(id=>{const trial=installations.find(x=>x.devic
 el("devicesTable").replaceChildren(devRows.length?table(["معرّف الجهاز","بداية التجربة","انتهاء الترخيص","الحالة"],devRows):Object.assign(document.createElement("div"),{className:"empty",textContent:"لا توجد أجهزة مسجلة"}));
 }
 async function load(){el("globalNotice").textContent="جارٍ تحديث البيانات…";const [l,i]=await Promise.all([can("licenses.read")?api("/api/admin/licenses"):Promise.resolve({licenses:[]}),can("devices.read")?api("/api/admin/installations"):Promise.resolve({installations:[]})]);licenses=l.licenses||[];installations=i.installations||[];render();el("globalNotice").textContent="تم تحديث البيانات."}
+async function recoverOwner(){
+ const notice=el("recoveryNotice");notice.textContent="جارٍ التحقق وتحديث كلمة المرور…";
+ const username=el("recoveryUsername").value.trim(),secret=el("recoverySecret").value,password=el("recoveryPassword").value,confirmPassword=el("recoveryPasswordConfirm").value;
+ if(!username||!secret||password.length<14){notice.textContent="أكمل البيانات، واجعل كلمة المرور 14 حرفاً على الأقل.";return}
+ if(password!==confirmPassword){notice.textContent="كلمتا المرور غير متطابقتين.";return}
+ try{
+  const prefix=location.pathname.startsWith("/license-api")?"/license-api":"";
+  const r=await fetch(prefix+"/api/admin/auth/recover-owner",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({username,recoverySecret:secret,password}),cache:"no-store"});
+  const d=await r.json();if(!r.ok)throw Error(d.message||"تعذرت استعادة الحساب");
+  el("recoverySecret").value="";el("recoveryPassword").value="";el("recoveryPasswordConfirm").value="";
+  notice.textContent=(d.message||"تم تحديث كلمة المرور.")+" احذف OWNER_RECOVERY_SECRET من إعدادات Worker الآن، ثم سجّل الدخول بكلمة المرور الجديدة.";
+ }catch(e){notice.textContent=e.message}
+}
 async function login(){el("loginNotice").textContent="جارٍ التحقق…";try{const prefix=location.pathname.startsWith("/license-api")?"/license-api":"";const r=await fetch(prefix+"/api/admin/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({username:el("username").value,password:el("key").value}),cache:"no-store"});const d=await r.json();if(!r.ok)throw Error((d.message||"تعذر تسجيل الدخول")+(d.errorId?" (رقم تتبع الخطأ: "+d.errorId+")":""));if(!d.token)throw Error("لم يُرجع الخادم رمز جلسة صالحاً");adminToken=d.token;sessionStorage.setItem("almohands_admin_session",adminToken);const me=await api("/api/admin/auth/me");currentAdminUser=me.user;applyPermissions();el("loginView").classList.add("hidden");el("loginView").hidden=true;el("appView").classList.remove("hidden");el("appView").hidden=false;el("appView").removeAttribute("inert");el("appView").setAttribute("aria-hidden","false");el("appView").style.removeProperty("display");el("globalNotice").textContent="تم تسجيل الدخول. جارٍ تحميل البيانات…";try{await load()}catch(loadError){el("globalNotice").textContent="تم تسجيل الدخول، لكن تعذر تحميل بعض البيانات: "+loadError.message}}catch(e){adminToken="";currentAdminUser=null;sessionStorage.removeItem("almohands_admin_session");el("appView").classList.add("hidden");el("appView").hidden=true;el("appView").setAttribute("inert","");el("appView").setAttribute("aria-hidden","true");el("appView").style.setProperty("display","none","important");el("loginView").classList.remove("hidden");el("loginView").hidden=false;el("loginNotice").textContent=e.message}}
 async function create(){el("licenseNotice").textContent="";el("newCode").classList.add("hidden");try{const days=Number(el("days").value);if(!Number.isInteger(days)||days<1||days>3650)throw Error("المدة يجب أن تكون بين 1 و3650 يوماً");const d=await api("/api/admin/licenses","POST",{durationDays:days,note:el("note").value});el("newCode").textContent="رمز التفعيل (احفظه الآن): "+d.code;el("newCode").classList.remove("hidden");await load()}catch(e){el("licenseNotice").textContent=e.message}}
 async function revoke(id){if(!confirm("هل تريد إيقاف هذا الترخيص؟"))return;try{await api("/api/admin/licenses/"+id+"/revoke","POST",{});await load()}catch(e){el("globalNotice").textContent=e.message}}
@@ -805,7 +830,10 @@ function page(name){["dashboard","devices","licenses","messages","staff"].forEac
 async function loadStaff(){const d=await api("/api/admin/staff");const rows=(d.staff||[]).map(u=>{const action=document.createElement("button");action.className=u.is_active?"danger":"secondary";action.textContent=u.is_active?"تعطيل":"تفعيل";action.addEventListener("click",async()=>{try{await api("/api/admin/staff/"+u.id,"PATCH",{isActive:!u.is_active});await loadStaff()}catch(e){el("staffNotice").textContent=e.message}});return [u.display_name,u.username,(u.permissions||[]).join("، ")||"بدون صلاحيات",u.is_active?badge("نشط","good"):badge("معطل","bad"),action]});el("staffTable").replaceChildren(rows.length?table(["الاسم","اسم المستخدم","الصلاحيات","الحالة","إجراء"],rows):Object.assign(document.createElement("div"),{className:"empty",textContent:"لا يوجد موظفون حتى الآن"}))}
 async function createStaff(){const permissions=[...el("staffPermissions").querySelectorAll("input:checked")].map(x=>x.value);const body={displayName:el("staffDisplay").value.trim(),username:el("staffUsername").value.trim(),password:el("staffPassword").value,permissions};el("staffNotice").textContent="جارٍ إنشاء الحساب…";try{await api("/api/admin/staff","POST",body);el("staffDisplay").value="";el("staffUsername").value="";el("staffPassword").value="";el("staffPermissions").querySelectorAll("input").forEach(x=>x.checked=false);el("staffNotice").textContent="تم إنشاء حساب الموظف بنجاح.";await loadStaff()}catch(e){el("staffNotice").textContent=e.message}}
 el("createStaffBtn").addEventListener("click",createStaff);el("refreshStaffBtn").addEventListener("click",()=>loadStaff().catch(e=>el("staffNotice").textContent=e.message));
-el("loginBtn").addEventListener("click",login);el("key").addEventListener("keydown",e=>{if(e.key==="Enter")login()});el("refreshBtn").addEventListener("click",()=>load().catch(e=>el("globalNotice").textContent=e.message));el("createBtn").addEventListener("click",create);
+el("loginBtn").addEventListener("click",login);
+el("showRecoveryBtn").addEventListener("click",()=>{el("recoveryPanel").hidden=false;el("recoveryPanel").classList.remove("hidden");el("recoveryNotice").textContent="";});
+el("cancelRecoveryBtn").addEventListener("click",()=>{el("recoveryPanel").hidden=true;el("recoveryPanel").classList.add("hidden");el("recoverySecret").value="";});
+el("recoverOwnerBtn").addEventListener("click",recoverOwner);el("key").addEventListener("keydown",e=>{if(e.key==="Enter")login()});el("refreshBtn").addEventListener("click",()=>load().catch(e=>el("globalNotice").textContent=e.message));el("createBtn").addEventListener("click",create);
 el("logoutBtn").addEventListener("click",async()=>{try{await api("/api/admin/auth/logout","POST",{})}catch(_){}adminToken="";currentAdminUser=null;sessionStorage.removeItem("almohands_admin_session");el("key").value="";el("appView").classList.add("hidden");el("appView").hidden=true;el("appView").setAttribute("inert","");el("appView").setAttribute("aria-hidden","true");el("appView").style.setProperty("display","none","important");el("loginView").classList.remove("hidden");el("loginView").hidden=false});
 document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>page(b.dataset.page)));document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>page(b.dataset.goto)));
 </script></body></html>`;
@@ -861,6 +889,7 @@ async function adminAuthRoutes(request, env, url) {
   }
   if(path==="/api/admin/auth/recover-owner" && method==="POST") {
     if(!env.OWNER_RECOVERY_SECRET) return fail("استرداد حساب المالك غير مفعّل في إعدادات الخادم",503);
+    if(!(await consumeActivationAttempt(request,env,nowIso()))) return fail("محاولات كثيرة. انتظر 15 دقيقة ثم حاول مجدداً.",429);
     const body=await request.json().catch(()=>null);
     if(!body || body.recoverySecret!==env.OWNER_RECOVERY_SECRET ||
        typeof body.username!=="string" || typeof body.password!=="string" || body.password.length<14) {
