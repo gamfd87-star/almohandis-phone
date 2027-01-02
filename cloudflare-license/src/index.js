@@ -715,6 +715,7 @@ main{padding:28px;max-width:1400px;width:100%;margin:auto}
    <button data-page="licenses">◇　التراخيص</button>
    <button data-page="messages">✉　الرسائل والتقارير</button>
    <button data-page="staff" id="staffNav" class="hidden">♙　إدارة الموظفين</button>
+   <button data-page="support" id="supportNav" class="hidden">♧　دعم العملاء</button>
   </nav>
   <div class="aside-note">حماية وخصوصية<br>لا يتم إرسال محتوى SMS أو رموز Telegram إلى لوحة الإدارة.</div>
   <button id="logoutBtn" class="secondary">تسجيل الخروج</button>
@@ -785,17 +786,20 @@ main{padding:28px;max-width:1400px;width:100%;margin:auto}
      <label><input type="checkbox" value="staff.write"> إدارة الموظفين</label>
      <label><input type="checkbox" value="audit.read"> عرض سجل العمليات</label>
      <label><input type="checkbox" value="settings.write"> تعديل الإعدادات</label>
+     <label><input type="checkbox" value="support.read"> عرض طلبات دعم العملاء</label>
+     <label><input type="checkbox" value="support.reply"> الرد على العملاء وإدارة الطلبات</label>
     </div>
     <button id="createStaffBtn">إنشاء حساب الموظف</button><div id="staffNotice" class="notice" role="status"></div>
    </section>
    <section class="panel"><div class="section-title"><h2>حسابات الموظفين</h2><button id="refreshStaffBtn" class="secondary">تحديث</button></div><div id="staffTable" class="table-wrap"></div></section>
   </section>
+  <section id="supportPage" class="hidden"><section class="panel"><div class="section-title"><h2>طلبات دعم العملاء</h2><button id="refreshSupportBtn" class="secondary">تحديث</button></div><div id="supportNotice" class="notice"></div><div id="supportTickets"></div></section></section>
   <div id="globalNotice" class="notice"></div>
  </main>
 </div>
 <script>
 const el=id=>document.getElementById(id);let licenses=[],installations=[];
-let adminToken=sessionStorage.getItem("almohands_admin_session")||"",currentAdminUser=null;const auth=()=>({authorization:"Bearer "+adminToken,"content-type":"application/json"});const can=p=>currentAdminUser?.role==="owner"||(currentAdminUser?.permissions||[]).includes(p);function applyPermissions(){el("staffNav").classList.toggle("hidden",currentAdminUser?.role!=="owner");document.querySelector('nav button[data-page="devices"]').classList.toggle("hidden",!can("devices.read"));document.querySelector('nav button[data-page="licenses"]').classList.toggle("hidden",!can("licenses.read"));el("createBtn").classList.toggle("hidden",!can("licenses.write"));}
+let adminToken=sessionStorage.getItem("almohands_admin_session")||"",currentAdminUser=null;const auth=()=>({authorization:"Bearer "+adminToken,"content-type":"application/json"});const can=p=>currentAdminUser?.role==="owner"||(currentAdminUser?.permissions||[]).includes(p);function applyPermissions(){el("staffNav").classList.toggle("hidden",currentAdminUser?.role!=="owner");el("supportNav").classList.toggle("hidden",!can("support.read"));document.querySelector('nav button[data-page="devices"]').classList.toggle("hidden",!can("devices.read"));document.querySelector('nav button[data-page="licenses"]').classList.toggle("hidden",!can("licenses.read"));el("createBtn").classList.toggle("hidden",!can("licenses.write"));}
 async function api(path,method="GET",body){const prefix=location.pathname.startsWith("/license-api")?"/license-api":"";const r=await fetch(prefix+path,{method,headers:auth(),body:body?JSON.stringify(body):undefined,cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.message||"تعذر تنفيذ الطلب");return d}
 function cell(row,value){const td=document.createElement("td");td.textContent=value==null||value===""?"—":String(value);row.appendChild(td);return td}
 function table(headers,rows){const t=document.createElement("table"),h=document.createElement("tr");headers.forEach(v=>{const th=document.createElement("th");th.textContent=v;h.appendChild(th)});t.appendChild(h);rows.forEach(values=>{const tr=document.createElement("tr");values.forEach(v=>{if(v instanceof Node){const td=document.createElement("td");td.appendChild(v);tr.appendChild(td)}else cell(tr,v)});t.appendChild(tr)});return t}
@@ -826,9 +830,30 @@ async function recoverOwner(){
 async function login(){el("loginNotice").textContent="جارٍ التحقق…";try{const prefix=location.pathname.startsWith("/license-api")?"/license-api":"";const r=await fetch(prefix+"/api/admin/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({username:el("username").value,password:el("key").value}),cache:"no-store"});const d=await r.json();if(!r.ok)throw Error((d.message||"تعذر تسجيل الدخول")+(d.errorId?" (رقم تتبع الخطأ: "+d.errorId+")":""));if(!d.token)throw Error("لم يُرجع الخادم رمز جلسة صالحاً");adminToken=d.token;sessionStorage.setItem("almohands_admin_session",adminToken);const me=await api("/api/admin/auth/me");currentAdminUser=me.user;applyPermissions();el("loginView").classList.add("hidden");el("loginView").hidden=true;el("appView").classList.remove("hidden");el("appView").hidden=false;el("appView").removeAttribute("inert");el("appView").setAttribute("aria-hidden","false");el("appView").style.removeProperty("display");el("globalNotice").textContent="تم تسجيل الدخول. جارٍ تحميل البيانات…";try{await load()}catch(loadError){el("globalNotice").textContent="تم تسجيل الدخول، لكن تعذر تحميل بعض البيانات: "+loadError.message}}catch(e){adminToken="";currentAdminUser=null;sessionStorage.removeItem("almohands_admin_session");el("appView").classList.add("hidden");el("appView").hidden=true;el("appView").setAttribute("inert","");el("appView").setAttribute("aria-hidden","true");el("appView").style.setProperty("display","none","important");el("loginView").classList.remove("hidden");el("loginView").hidden=false;el("loginNotice").textContent=e.message}}
 async function create(){el("licenseNotice").textContent="";el("newCode").classList.add("hidden");try{const days=Number(el("days").value);if(!Number.isInteger(days)||days<1||days>3650)throw Error("المدة يجب أن تكون بين 1 و3650 يوماً");const d=await api("/api/admin/licenses","POST",{durationDays:days,note:el("note").value});el("newCode").textContent="رمز التفعيل (احفظه الآن): "+d.code;el("newCode").classList.remove("hidden");await load()}catch(e){el("licenseNotice").textContent=e.message}}
 async function revoke(id){if(!confirm("هل تريد إيقاف هذا الترخيص؟"))return;try{await api("/api/admin/licenses/"+id+"/revoke","POST",{});await load()}catch(e){el("globalNotice").textContent=e.message}}
-function page(name){["dashboard","devices","licenses","messages","staff"].forEach(p=>el(p+"Page").classList.toggle("hidden",p!==name));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===name));el("pageTitle").textContent=({dashboard:"لوحة التحكم",devices:"إدارة الأجهزة",licenses:"إدارة التراخيص",messages:"الرسائل والتقارير",staff:"إدارة الموظفين"})[name];if(name==="staff")loadStaff().catch(e=>el("staffNotice").textContent=e.message)}
+function page(name){["dashboard","devices","licenses","messages","staff","support"].forEach(p=>el(p+"Page").classList.toggle("hidden",p!==name));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===name));el("pageTitle").textContent=({dashboard:"لوحة التحكم",devices:"إدارة الأجهزة",licenses:"إدارة التراخيص",messages:"الرسائل والتقارير",staff:"إدارة الموظفين",support:"دعم العملاء"})[name];if(name==="staff")loadStaff().catch(e=>el("staffNotice").textContent=e.message);if(name==="support")loadSupport().catch(e=>el("supportNotice").textContent=e.message)}
+
+async function loadSupport(){
+ const d=await api("/api/admin/support/tickets"),root=el("supportTickets");root.replaceChildren();
+ if(!(d.tickets||[]).length){root.textContent="لا توجد طلبات دعم حالياً.";return;}
+ for(const t of d.tickets){
+  const box=document.createElement("article");box.className="panel";
+  const h=document.createElement("h3");h.textContent=t.subject+" — "+({new:"جديد",in_progress:"قيد المعالجة",answered:"تمت الإجابة",closed:"مغلق"}[t.status]||t.status);box.append(h);
+  const meta=document.createElement("p");meta.className="muted";meta.textContent="رقم الطلب: "+t.id+" | الجهاز: "+(t.device_label||"غير محدد")+" | "+t.created_at;box.append(meta);
+  const msg=document.createElement("p");msg.style.whiteSpace="pre-wrap";msg.textContent=t.message;box.append(msg);
+  for(const r of (t.replies||[])){const p=document.createElement("p");p.style.whiteSpace="pre-wrap";p.textContent=(r.sender_role==="admin"?"رد الإدارة: ":"رسالة العميل: ")+r.message;box.append(p);}
+  const area=document.createElement("textarea");area.maxLength=2000;area.placeholder="اكتب ردك للعميل…";area.style.cssText="width:100%;min-height:90px;padding:12px;background:#0b1524;color:white;border:1px solid #405570;border-radius:9px";box.append(area);
+  const row=document.createElement("div");row.className="row";
+  const send=document.createElement("button");send.textContent="إرسال الرد";send.addEventListener("click",async()=>{try{await api("/api/admin/support/tickets/"+t.id+"/reply","POST",{message:area.value});area.value="";await loadSupport()}catch(e){el("supportNotice").textContent=e.message}});
+  const status=document.createElement("select");status.style.cssText="padding:10px;background:#0b1524;color:white;border:1px solid #405570;border-radius:9px";
+  for(const [v,l] of [["new","جديد"],["in_progress","قيد المعالجة"],["answered","تمت الإجابة"],["closed","مغلق"]]){const o=document.createElement("option");o.value=v;o.textContent=l;o.selected=v===t.status;status.append(o);}
+  status.addEventListener("change",async()=>{try{await api("/api/admin/support/tickets/"+t.id+"/status","PATCH",{status:status.value});await loadSupport()}catch(e){el("supportNotice").textContent=e.message}});
+  row.append(send,status);box.append(row);root.append(box);
+ }
+}
+
 async function loadStaff(){const d=await api("/api/admin/staff");const rows=(d.staff||[]).map(u=>{const action=document.createElement("button");action.className=u.is_active?"danger":"secondary";action.textContent=u.is_active?"تعطيل":"تفعيل";action.addEventListener("click",async()=>{try{await api("/api/admin/staff/"+u.id,"PATCH",{isActive:!u.is_active});await loadStaff()}catch(e){el("staffNotice").textContent=e.message}});return [u.display_name,u.username,(u.permissions||[]).join("، ")||"بدون صلاحيات",u.is_active?badge("نشط","good"):badge("معطل","bad"),action]});el("staffTable").replaceChildren(rows.length?table(["الاسم","اسم المستخدم","الصلاحيات","الحالة","إجراء"],rows):Object.assign(document.createElement("div"),{className:"empty",textContent:"لا يوجد موظفون حتى الآن"}))}
 async function createStaff(){const permissions=[...el("staffPermissions").querySelectorAll("input:checked")].map(x=>x.value);const body={displayName:el("staffDisplay").value.trim(),username:el("staffUsername").value.trim(),password:el("staffPassword").value,permissions};el("staffNotice").textContent="جارٍ إنشاء الحساب…";try{await api("/api/admin/staff","POST",body);el("staffDisplay").value="";el("staffUsername").value="";el("staffPassword").value="";el("staffPermissions").querySelectorAll("input").forEach(x=>x.checked=false);el("staffNotice").textContent="تم إنشاء حساب الموظف بنجاح.";await loadStaff()}catch(e){el("staffNotice").textContent=e.message}}
+el("refreshSupportBtn").addEventListener("click",()=>loadSupport().catch(e=>el("supportNotice").textContent=e.message));
 el("createStaffBtn").addEventListener("click",createStaff);el("refreshStaffBtn").addEventListener("click",()=>loadStaff().catch(e=>el("staffNotice").textContent=e.message));
 el("loginBtn").addEventListener("click",login);
 el("showRecoveryBtn").addEventListener("click",()=>{el("recoveryPanel").hidden=false;el("recoveryPanel").classList.remove("hidden");el("recoveryNotice").textContent="";});
@@ -841,7 +866,7 @@ document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()
 
 
 const ADMIN_SESSION_MS = 12 * 60 * 60 * 1000;
-const ADMIN_PERMISSIONS = ["devices.read","licenses.read","licenses.write","staff.read","staff.write","audit.read","settings.write"];
+const ADMIN_PERMISSIONS = ["devices.read","licenses.read","licenses.write","staff.read","staff.write","audit.read","settings.write","support.read","support.reply"];
 const randomHex = (n=32) => [...crypto.getRandomValues(new Uint8Array(n))].map(x=>x.toString(16).padStart(2,"0")).join("");
 async function passwordHash(password, salt) {
   const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
